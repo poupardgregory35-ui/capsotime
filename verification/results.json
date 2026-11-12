@@ -4,14 +4,14 @@
   "date": "2026-11-12",
   "unit": {
     "Europe/Paris": {
-      "tests": 57,
-      "pass": 57,
+      "tests": 61,
+      "pass": 61,
       "fail": 0,
       "skipped": 0
     },
     "UTC": {
-      "tests": 57,
-      "pass": 57,
+      "tests": 61,
+      "pass": 61,
       "fail": 0,
       "skipped": 0
     }
@@ -29,7 +29,7 @@
         "status": "passed"
       },
       {
-        "name": "simulation et déplacement du curseur explicités",
+        "name": "SIM visible et éditable avant et après le passage du curseur",
         "status": "passed"
       },
       {
@@ -54,6 +54,18 @@
       },
       {
         "name": "radar importé explicitement séparé du scénario",
+        "status": "passed"
+      },
+      {
+        "name": "navigation complète : valeurs, coûts, HS, filtre, tri et CSV invariants",
+        "status": "passed"
+      },
+      {
+        "name": "SIM zéro reste explicite et modifiable après le curseur",
+        "status": "passed"
+      },
+      {
+        "name": "simulation de seconde semaine conservée à travers les vues 7 et 14 jours",
         "status": "passed"
       },
       {
@@ -119,7 +131,7 @@
       "playwright": "1.62.1",
       "react": "18.3.1",
       "babel": "8.1.2",
-      "preserveSimulations": false,
+      "preserveSimulations": true,
       "completeDurationsRequired": true,
       "pdfjs": "6.5.438"
     },
@@ -130,11 +142,11 @@
   "chromium": "Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)",
   "vendorFilesVerified": 13,
   "sourceSha256": {
-    "index.html": "5bfebf9080f133c36b537b7e2c0d98959337191d82a5c6986c56a7891a93f35b",
-    "lib/core.js": "8e8b3037e28bf7dfe6037411c9a900887d116f7b624787102d55b6b8c8ffcc48",
+    "index.html": "d63ce53122433bf402cfd4e167233855ebcb3d98e8d5c45f3b7476cdac4e6420",
+    "lib/core.js": "c035a31fdbf60997e68b73e5e4739d5d659faf1410fae602d411f1dfe8dfb0d7",
     "lib/pdf-import.js": "ad0bd6fe34b133211969c17533966b672e773ef94f5f7291698017572d9d06ef",
-    "tests/core.test.cjs": "4f4b66dbe1c5d6289ad3ec5a5a6d0e5e90ebdf2c11435b3f4b0a7a35a8b60259",
-    "tests/browser.cjs": "49be0d1ace5a8638df00a2ae3f34e76854edb52413b522f60356f20f47fbfd12",
+    "tests/core.test.cjs": "50941ddf0025d059f696ba4220937fc381578cb2b89aba2fb5c75fd6103928e4",
+    "tests/browser.cjs": "a363265ec3272848975ee38034c5f10319a0ed8d5fc003a1ac75e53afa0a0bb6",
     "tests/fixtures.cjs": "39e26c60bb99dda38315834cfb9be729d60091a3c8b1dbf848c4d9ac7a4cca40",
     "tests/fixtures/baseline-core.cjs": "f80cc3bd5068e34004c0c752868b3ce70e74b1eb7334ea008b0272545531f0e3",
     "scripts/verify-vendor.cjs": "bec1b523faed826d49c61a7397c5aa3e0a43a001939123796d51f258af445a0d",
@@ -143,7 +155,25 @@
   "limits": [
     "Characterization, not legal or conventional validation",
     "Browser fixture tests, not a universal PDF fidelity guarantee",
-    "Cursor decision pending; original behavior retained and explained",
-    "No production deployment, PR or merge"
-  ]
+    "Data and simulations are in memory only; no persistence on reload",
+    "REALIZED/PLANNED describe untouched imports relative to the reading pivot; simulations never become realized",
+    "No push, production deployment, PR or merge"
+  ],
+  "previousImplementationCommit": "4f753a26a7f1e85124496f24d058baaf35f4032e",
+  "simulationPolicy": {
+    "approved": true,
+    "cursorPreservesValueAndStatus": true,
+    "explicitSIMIncludingZeroOrOriginalValue": true,
+    "automaticRealization": false,
+    "cursorPositions": 14,
+    "directions": [
+      "forward",
+      "backward"
+    ],
+    "scenarioHoursVerified": 90,
+    "scenarioCostRoundedVerified": 295,
+    "globalHoursVerified": 178,
+    "globalCostRoundedVerified": 536,
+    "CSVUnchangedAcrossCursor": true
+  }
 }

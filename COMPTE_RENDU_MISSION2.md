@@ -16,6 +16,7 @@ Base : `1bf769fc423a6e247e190788417164d4912d4101`, identique à `main` distant l
 | Homonymes fusionnés | Matricules source obligatoires ; noms seuls refusés ; conflits signalés | Homonymes avec deux matricules séparés, ambiguïtés bloquées |
 | `7h60` et valeurs invalides affichées | Arrondi sur le total des minutes, tiret pour valeur invalide | `7.999 → 8h00`, négatifs/NaN/infini testés |
 | Radar et tri mal interprétés | Radar explicitement importé ; tri sur le scénario affiché, même fonction que fiches/filtres/export | Radar 24h importées et scénario 25h ; ordre B=12h avant A=8h |
+| Simulation masquée par le curseur | Statut SIM explicite, persistant à tout curseur, même à zéro ou identique à l’import ; source intacte | 14 positions dans les deux sens, coûts/HS/tri/filtre et exports stables ; vues 7/14 |
 | « Surcoût » ambigu | « Coût chargé des HS » et explication des éléments inclus | Affichage testé ; formule d’origine inchangée |
 | CSV corrompu ou interprété comme formule | Échappement, apostrophe de protection, heures décimales cohérentes | Téléchargement réel avec nom contenant formule, séparateur et guillemets |
 | Réimport d’export altéré | Export explicitement de consultation et réimport refusé | Refus expliqué sans modification des données précédentes |
@@ -41,10 +42,10 @@ La règle des données absentes et matricules est celle choisie par le propriét
 
 ## 4. Tests exécutés
 
-- **57/57 tests du noyau en Europe/Paris** ; aucun échec ou test ignoré.
-- **57/57 tests en UTC** ; mêmes conditions.
+- **61/61 tests du noyau en Europe/Paris** ; aucun échec ou test ignoré.
+- **61/61 tests en UTC** ; mêmes conditions.
 - **1 000 comparaisons au moteur d’origine par exécution**, plus égalité des fonctions et paramètres.
-- **23/23 contrôles navigateur** avec Chromium, Playwright 1.62.1 et sandbox actif ; aucun contournement TLS ou de sécurité Web.
+- **26/26 contrôles navigateur** avec Chromium, Playwright 1.62.1 et sandbox actif ; aucun contournement TLS ou de sécurité Web.
 - **13/13 ressources locales** vérifiées par SHA-256.
 - Aucune erreur JavaScript non interceptée ni requête externe observée sur ces parcours.
 
@@ -58,13 +59,17 @@ Chargement et jeu de démonstration ; vues 7/14 ; clics de simulation et curseur
 
 Les PDF et collaborateurs sont fictifs. Le test d’export protège une formule simple mais n’exécute aucun tableur. Les versions et contrôles sont consignés dans `verification/results.json`. Les captures et logs détaillés se trouvent dans le dossier de résultats local ignoré par Git, ou le chemin `CAPSOTIME_TEST_OUTPUT` utilisé à l’exécution.
 
-## 6. Anomalie restant soumise à décision
+## 6. Résultat de la correction du curseur
 
-Le déplacement du curseur conserve encore le comportement historique : il utilise l’import à gauche, et le tactique à droite. Une modification n’est pas effacée mais peut être masquée en avançant. Cette conséquence est désormais explicitement expliquée. La décision demandée est de conserver les simulations visibles et marquées SIM, ou de bloquer le curseur avant un jour modifié. Aucune consolidation en réalisé n’a été inventée.
+L’option 1 validée est implémentée : les simulations restent visibles et marquées SIM pendant toute navigation, sans conversion automatique en réalisé. Les statuts RÉAL./PRÉV. des données importées restent distincts, selon le repère de lecture. Le zéro simulé et une valeur simulée identique à l’import restent SIM. Les valeurs importées ne sont jamais modifiées par le curseur ou les simulations.
+
+Un cas fictif passe de 85h importées à **90h simulées**, avec **7 HS25, 5 HS50 et 295,12925 €** de coût chargé pour ce collaborateur en 14 jours. Le navigateur vérifie la fiche à 90h / 295 € et le total de deux collaborateurs à **178h / 536 €**, sur chacun des 14 curseurs dans les deux sens. L’export conserve les mêmes valeurs. Les mêmes règles historiques donnent 48h / 317,8315 € en vue 7 jours pour ce collaborateur ; aucun régime n’a été harmonisé ou modifié.
+
+Les six nouveaux contrôles du noyau destinés à cette correction échouaient avant implémentation. Les 61 contrôles passent après correction, dans les deux fuseaux.
 
 ## 7. Décisions métier
 
-Validées : lundi proposé avec confirmation ; matricules et toutes les durées obligatoires. En attente : comportement du curseur ci-dessus. Voir `DECISIONS.md`. Aucun seuil, taux ou coefficient conventionnel n’a été réinterprété.
+Toutes les décisions demandées sont validées et appliquées : lundi proposé avec confirmation ; matricules et toutes les durées obligatoires ; conservation visible des simulations avec SIM, sans consolidation. Voir `DECISIONS.md`. Aucun seuil, taux ou coefficient conventionnel n’a été réinterprété.
 
 ## 8. Risques résiduels
 
@@ -72,8 +77,8 @@ Mémoire uniquement, perte au rechargement ; pas de sauvegarde ; import strict d
 
 ## 9. Conditions avant démonstration commerciale
 
-Utiliser un jeu fictif complet avec matricules, dans les formats documentés ; confirmer la période ; vérifier le texte PDF et le nombre de collaborateurs ; vérifier les limites de l’indicateur financier ; rappeler l’absence de sauvegarde ; résoudre le choix du curseur avant de présenter la simulation comme finalisée. Ne pas présenter les tests comme une certification conventionnelle, une promesse d’économie ou une validation du marché.
+Utiliser un jeu fictif complet avec matricules, dans les formats documentés ; confirmer la période ; vérifier le texte PDF et le nombre de collaborateurs ; vérifier les limites de l’indicateur financier ; rappeler l’absence de sauvegarde ; montrer la distinction RÉAL./PRÉV./SIM et le scénario utilisé pour les coûts. Ne pas présenter les tests comme une certification conventionnelle, une promesse d’économie ou une validation du marché.
 
 ## 10. Recommandation
 
-**Prêt sous conditions pour examen technique et démonstration encadrée des imports et calculs.** La simulation reste conditionnée à la dernière décision produit. Aucun déploiement de production, PR ou fusion n’a été effectué ; aucune donnée salariale réelle ou dépense engagée.
+**Prêt pour examen technique et démonstration encadrée des imports, simulations et calculs**, dans les conditions du paragraphe 9. Aucune décision du curseur ne reste en attente. Aucun déploiement de production, PR ou fusion n’a été effectué ; aucune donnée salariale réelle ou dépense engagée.

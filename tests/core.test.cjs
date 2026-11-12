@@ -100,16 +100,61 @@ test('année bissextile vérifiée',()=>{assert.equal(core.calendarDate('29/02/2
 test('radar importé reste distinct du scénario',()=>{
  const item={schedule:week(8),tactical:week(8)};item.schedule[1]=8;item.schedule[2]=8;item.tactical=[...item.schedule];item.tactical[1]=9;
  assert.equal(item.schedule.slice(0,3).reduce((a,b)=>a+b),24);
- assert.equal(core.scenarioSchedule(item,0,true).slice(0,3).reduce((a,b)=>a+b),25);
+ assert.equal(core.scenarioSchedule(item,0).slice(0,3).reduce((a,b)=>a+b),25);
  assert.deepEqual(item.schedule.slice(0,3),[8,8,8]);
 });
-test('scénario conservé si cette décision est validée ; source intacte',()=>{
- const item={schedule:week(8),tactical:week(8)};item.tactical[5]=5;
- assert.equal(core.scenarioSchedule(item,4,true)[5],5);assert.equal(core.scenarioSchedule(item,5,true)[5],5);assert.equal(item.schedule[5],0);
+test('simulations conservées sur tous les curseurs, dans les deux vues',()=>{
+ const item={schedule:week(8),tactical:week(8)};item.tactical[5]=5;const before=plain(item);
+ for(const pivot of [...Array(14).keys(),...[...Array(14).keys()].reverse()]){
+  const scenario=core.scenarioSchedule(item,pivot);
+  assert.equal(scenario[5],5);
+  for(const mode of ['7J','14J'])assert.equal(core.analyze(scenario,mode,core.DEFAULT_CONFIG).total,13);
+ }
+ assert.deepEqual(item,before);
 });
-test('ancien comportement explicite tant que décision curseur non validée',()=>{
- const item={schedule:week(8),tactical:week(8)};item.tactical[5]=5;
- assert.equal(core.scenarioSchedule(item,4,false)[5],5);assert.equal(core.scenarioSchedule(item,5,false)[5],0);assert.equal(item.tactical[5],5);
+test('statuts réalisé, prévu et SIM distincts, SIM prioritaire au curseur',()=>{
+ const initial={schedule:week(8),tactical:week(8)};
+ const simulated=core.setSimulatedHours(initial,5,5);
+ assert.equal(core.dayState(simulated,0,4).status,'REALIZED');
+ assert.equal(core.dayState(simulated,6,4).status,'PLANNED');
+ for(let pivot=0;pivot<14;pivot++){
+  assert.deepEqual(core.dayState(simulated,5,pivot),{value:5,status:'SIMULATED'});
+ }
+ assert.deepEqual(initial,{schedule:week(8),tactical:week(8)});
+});
+test('zéro simulé et valeur simulée égale à l’import restent SIM',()=>{
+ const initial={schedule:week(8),tactical:week(8)};
+ const simulated=core.setSimulatedHours(core.setSimulatedHours(initial,1,0),0,8);
+ for(let pivot=0;pivot<14;pivot++){
+  assert.deepEqual(core.dayState(simulated,1,pivot),{value:0,status:'SIMULATED'});
+  assert.deepEqual(core.dayState(simulated,0,pivot),{value:8,status:'SIMULATED'});
+ }
+ assert.equal(initial.simulatedDays,undefined);
+});
+test('projection financière correspond au scénario affiché pour chaque curseur',()=>{
+ const values=[9,9,9,8,8,0,0,9,9,8,8,8,0,0];
+ const item=core.setSimulatedHours({name:'Scenario',schedule:values,tactical:[...values]},5,5);
+ const before=plain(item);
+ for(let pivot=0;pivot<14;pivot++){
+  const displayed=core.scenarioSchedule(item,pivot);
+  assert.deepEqual(displayed,[9,9,9,8,8,5,0,9,9,8,8,8,0,0]);
+  const fortnight=core.analyze(displayed,'14J',core.DEFAULT_CONFIG);
+  assert.deepEqual({total:fortnight.total,h25:fortnight.h25,h50:fortnight.h50,status:fortnight.status},{total:90,h25:7,h50:5,status:'RED'});
+  assert.ok(Math.abs(fortnight.cost-295.12925)<1e-8);
+  const weekly=core.analyze(displayed,'7J',core.DEFAULT_CONFIG);
+  assert.equal(weekly.total,48);assert.ok(Math.abs(weekly.cost-317.8315)<1e-8);
+ }
+ assert.deepEqual(item,before);
+});
+test('export par défaut et affichage utilisent la même simulation',()=>{
+ const item=core.setSimulatedHours({name:'Scenario',schedule:week(8),tactical:week(8)},5,5);
+ const csv=core.exportCSV([item],'7J');assert.ok(csv.includes('Scenario;8;0;0;0;0;5;0;13'));
+});
+test('simulation en seconde semaine conservée après consultation de la première',()=>{
+ const item=core.setSimulatedHours({schedule:week(8),tactical:week(8)},12,5);
+ assert.equal(core.analyze(core.scenarioSchedule(item,6),'7J',core.DEFAULT_CONFIG).total,8);
+ assert.equal(core.analyze(core.scenarioSchedule(item,13),'14J',core.DEFAULT_CONFIG).total,13);
+ assert.equal(core.dayState(item,12,13).status,'SIMULATED');
 });
 test('en-têtes répétés reconnus sans faux collaborateur',()=>{
  const text=horizontal([8]);const r=parse(text+'\n'+text.split('\n')[0]);assert.equal(r.canImport,true);assert.equal(r.agents.length,1);assert.ok(r.warnings.some(w=>w.includes('en-tête répété')));

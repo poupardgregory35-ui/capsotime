@@ -71,7 +71,11 @@ Le libellé **Coût chargé des HS** décrit la rémunération complète des HS 
 
 Le radar est explicitement celui de l’**import initial**, hors simulation. Le tri, les fiches, filtres et export partagent la même fonction de scénario. Les indicateurs globaux portent sur tous les collaborateurs ; le CSV porte sur les fiches filtrées.
 
-**Décision curseur encore attendue :** conserver les simulations au passage du curseur, toujours marquées SIM, ou bloquer le curseur avant une journée modifiée. En attendant, le comportement d’origine est conservé et expliqué : à gauche du curseur les valeurs importées sont utilisées, les modifications restent mémorisées et réapparaissent en reculant. Aucun passage du prévu vers le réalisé n’est inventé. Voir `DECISIONS.md`.
+**Décision du propriétaire appliquée :** les simulations restent visibles et marquées **SIM** sur toute la période, quel que soit le curseur. Celui-ci reste libre ; il n’efface aucune modification et ne transforme jamais une simulation en réalisé. Les simulations conservent leur statut même à zéro ou à une valeur identique à l’import initial, grâce à un marquage explicite indépendant de l’écart numérique.
+
+Les cellules distinguent **RÉAL.** (import considéré réalisé selon le repère), **PRÉV.** (import prévu après le repère) et **SIM** (simulation, en ambre). Le repère ne constitue pas une validation de réalisation. Une cellule SIM reste modifiable même lorsque le repère l’a dépassée ; sa valeur importée reste intacte et est indiquée dans l’infobulle. Le clic conserve le cycle de durées existant. Changer de vue 7/14 jours conserve aussi les simulations hors de la vue courante.
+
+Une seule fonction de scénario fournit les valeurs aux totaux, HS, coûts, filtres, tri et CSV. Le curseur ne change pas ces montants à vue et scénario constants. Les formules et le régime 7/14 jours restent ceux du moteur historique.
 
 Une période importée de 7 jours ne permet pas d’activer la vue 14 jours : une seconde semaine inconnue ne doit pas être assimilée à zéro. Une période importée de 14 jours conserve les vues 7/14 existantes.
 

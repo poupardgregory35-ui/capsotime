@@ -5,16 +5,13 @@
 1. **Période datée :** lundi proposé de la première semaine présente, avec confirmation obligatoire ; lignes hors des 7 ou 14 jours bloquées.
 2. **Données absentes et identité :** réponse « Non, durées complètes et matricules obligatoires ». Aucun champ vide ou jour absent n’est assimilé à zéro. Les noms seuls sont refusés, même en présence d’une attestation. Deux homonymes sont distincts grâce aux matricules source ; aucun matricule n’est inventé.
 
-## En attente : passage du curseur sur une simulation
+## Validée : conservation explicite des simulations
 
-Deux alternatives ont été présentées :
+Le propriétaire a choisi l’option 1 : conserver les valeurs simulées avec un marquage **SIM**, sans les convertir automatiquement en heures réalisées. Le curseur navigue librement dans la période et ne change ni leur valeur ni leur statut.
 
-- conserver la valeur simulée, toujours marquée SIM, sans la convertir en réalisé ;
-- bloquer le curseur avant une journée modifiée.
+La simulation est identifiée explicitement, y compris si sa valeur est zéro ou égale à l’import. Les cellules non simulées distinguent le réalisé et le prévu selon le repère de lecture existant ; les SIM ont priorité sur cette classification. Aucune validation ou consolidation du réalisé n’est effectuée. Les données importées restent intactes. Totaux, coûts, filtres, tri et export utilisent le même scénario affiché.
 
-Aucune des deux n’est activée sans réponse du propriétaire. L’ancien comportement reste explicitement décrit dans l’interface ; la modification demeure dans `tactical` et n’est jamais effacée. La fonction partagée `scenarioSchedule` évite une divergence entre fiche, filtre, tri et export.
-
-L’option de conservation est couverte au niveau du noyau pour vérifier sa faisabilité, sans activation dans l’interface. La constante `PRODUCT_DECISIONS.preserveSimulations` reste `false`. La réponse devra déclencher une modification ciblée de ce comportement et de ses textes, puis la réexécution des tests.
+Les tests couvrent tous les curseurs dans les deux sens, le zéro simulé, une simulation égale à l’import, les vues 7/14 et la cohérence financière. Aucune décision produit de la mission 2 ne reste en attente.
 
 ## Périmètre technique retenu
 

@@ -102,8 +102,6 @@
 
         const { DEFAULT_CONFIG, LABELS_7J, LABELS_14J } = CapsoCore;
         const Utils = CapsoCore;
-        // Matricules et durées complets obligatoires. Décision curseur encore en attente.
-        const PRODUCT_DECISIONS = { preserveSimulations: false };
         const MOCK_DATA = [
             { id: 1, name: "Dupont Marie", schedule: [8, 8, 8, 8, 3, 0, 0, 8, 8, 8, 8, 3, 0, 0] },
             { id: 2, name: "Martin Jean", schedule: [10, 10, 10, 5, 0, 0, 0, 10, 10, 10, 10, 0, 0, 0] },
@@ -123,7 +121,7 @@
 
         const AgentCard = ({ agent, pivot, viewMode, config, onEdit }) => {
             const days = viewMode === '7J' ? 7 : 14;
-            const final = Utils.scenarioSchedule(agent, pivot, PRODUCT_DECISIONS.preserveSimulations);
+            const final = Utils.scenarioSchedule(agent);
             const stats = Utils.analyze(final, viewMode, config);
 
             // --- LOGIQUE RADAR LMM (J0 + J1 + J2) ---
@@ -171,21 +169,25 @@
                     </div>
                     <div className={`flex-1 w-full ${viewMode === '7J' ? 'grid-7' : 'grid-14'}`}>
                         {Array.from({ length: days }).map((_, idx) => {
-                            const val = final[idx];
-                            const isPast = idx <= pivot;
-                            const hasSimulation = agent.tactical[idx] !== agent.schedule[idx];
-                            const isSimulated = hasSimulation && (PRODUCT_DECISIONS.preserveSimulations || !isPast);
+                            const state = Utils.dayState(agent, idx, pivot);
+                            const val = state.value;
+                            const isPast = state.status === 'REALIZED';
+                            const isSimulated = state.status === 'SIMULATED';
+                            const statusLabel = isSimulated ? 'Simulé, jamais consolidé en réalisé' : isPast ? 'Réalisé selon le repère, issu de l’import' : 'Prévu, issu de l’import';
+                            const statusBadge = isSimulated ? 'SIM' : isPast ? 'RÉAL.' : 'PRÉV.';
                             let cellClass = "h-10 rounded-md flex flex-col items-center justify-center font-bold text-xs transition-all ";
 
-                            if (isPast && !isSimulated) cellClass += val === 0 ? "bg-slate-100 text-slate-300" : "bg-slate-800 text-white shadow-sm";
+                            if (isSimulated) cellClass += 'bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 cursor-pointer';
+                            else if (isPast) cellClass += val === 0 ? "bg-slate-100 text-slate-300" : "bg-slate-800 text-white shadow-sm";
                             else cellClass += val === 0 ? "bg-white border border-dashed border-slate-300 text-slate-300 hover:border-slate-400 cursor-pointer" : "bg-indigo-50 text-indigo-600 border border-indigo-200 hover:bg-indigo-100 hover:scale-105 cursor-pointer";
 
                             return (
                                 <button type="button" key={idx} onClick={() => !isPast && onEdit(agent.id, idx)} disabled={isPast} className={cellClass}
-                                        aria-label={`${agent.name}, jour ${idx + 1}, ${Utils.fmtHours(val)}${isSimulated ? ', simulation' : ''}`}
-                                        title={`${isSimulated ? 'Simulation conservée' : isPast ? 'Import considéré réalisé' : 'Prévision issue de l’import, modifiable'} - ${Utils.fmtHours(val)}`}>
-                                    {isSimulated && <span className="text-[8px]">SIM</span>}
-                                    <span>{val === 0 ? '-' : Utils.fmtHours(val)}</span>
+                                        data-status={state.status} data-day-index={idx}
+                                        aria-label={`${agent.name}, jour ${idx + 1}, ${Utils.fmtHours(val)}, ${statusLabel}`}
+                                        title={`${statusLabel} - ${Utils.fmtHours(val)}${isSimulated ? ' · Import initial : ' + Utils.fmtHours(agent.schedule[idx]) : ''}`}>
+                                    <span className="text-[8px]">{statusBadge}</span>
+                                    <span>{val === 0 && !isSimulated ? '-' : Utils.fmtHours(val)}</span>
                                 </button>
                             );
                         })}
@@ -254,8 +256,7 @@
                     const curr = a.tactical[dayIdx];
                     const nextIndex = choices.indexOf(curr);
                     const next = nextIndex === -1 ? 0 : choices[(nextIndex + 1) % choices.length];
-                    const newT = [...a.tactical]; newT[dayIdx] = next;
-                    return { ...a, tactical: newT };
+                    return Utils.setSimulatedHours(a, dayIdx, next);
                 }));
             };
 
@@ -289,7 +290,7 @@
             const handleExport = () => {
                 if (!displayAgents.length) { setImportError('Aucune donnée à exporter.'); return; }
                 try {
-                    const schedules = displayAgents.map(agent => Utils.scenarioSchedule(agent, pivot, PRODUCT_DECISIONS.preserveSimulations));
+                    const schedules = displayAgents.map(agent => Utils.scenarioSchedule(agent));
                     const csv = Utils.exportCSV(displayAgents, viewMode, config, schedules);
                     const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
                     const link = document.createElement('a');
@@ -302,21 +303,21 @@
             const globalStats = useMemo(() => {
                 let h25 = 0, h50 = 0, cost = 0, hours = 0;
                 agents.forEach(a => {
-                    const f = Utils.scenarioSchedule(a, pivot, PRODUCT_DECISIONS.preserveSimulations);
+                    const f = Utils.scenarioSchedule(a);
                     const r = Utils.analyze(f, viewMode, config);
                     h25 += r.h25; h50 += r.h50; cost += r.cost; hours += r.total;
                 });
                 return { h25, h50, cost, hours };
-            }, [agents, pivot, viewMode, config]);
+            }, [agents, viewMode, config]);
 
             const displayAgents = agents
                 .filter(a => {
                     if (filters.includes('ALL')) return true;
-                    const f = Utils.scenarioSchedule(a, pivot, PRODUCT_DECISIONS.preserveSimulations);
+                    const f = Utils.scenarioSchedule(a);
                     return filters.includes(Utils.analyze(f, viewMode, config).status);
                 })
                 .sort((a, b) => {
-                    const getTot = (ag) => Utils.scenarioSchedule(ag, pivot, PRODUCT_DECISIONS.preserveSimulations).slice(0, viewMode === '7J' ? 7 : 14).reduce((s, h) => s + h, 0);
+                    const getTot = (ag) => Utils.scenarioSchedule(ag).slice(0, viewMode === '7J' ? 7 : 14).reduce((s, h) => s + h, 0);
                     return getTot(b) - getTot(a);
                 });
 
@@ -368,15 +369,15 @@
                         <div className="text-xs text-slate-600 mb-4 space-y-1" aria-live="polite">
                             <p>{importMeta ? `Données importées · ${importMeta.periodDays} jours${importMeta.periodStart ? ' à partir du lundi ' + importMeta.periodStart : ' · colonnes alignées lundi-dimanche'}` : 'Données de démonstration fictives · aucune sauvegarde automatique.'}</p>
                             <p>Coût chargé des HS : rémunération et majorations des HS × 1,42, au taux de 12,79. Ce montant n’est pas une économie garantie.</p>
-                            <p>Foncé : import considéré réalisé jusqu’au curseur. Clair : prévision modifiable. SIM : modification simulée. Radar : import initial ; tri et export : scénario affiché.</p>
-                            {!PRODUCT_DECISIONS.preserveSimulations && <p className="text-amber-800">Le curseur ne consolide aucune simulation : à gauche, les valeurs importées sont affichées ; les modifications restent mémorisées et réapparaissent en reculant. Règle de conservation en attente de décision produit.</p>}
+                            <p>RÉAL. (foncé) : import considéré réalisé jusqu’au repère. PRÉV. (bleu) : import prévu après le repère. SIM (ambre) : valeur simulée, même à zéro, jamais convertie automatiquement en réalisé.</p>
+                            <p>Le curseur est un repère de lecture : navigation libre, sans effacer ni requalifier les simulations. Totaux, coûts, filtres, tri et export suivent toujours le scénario affiché. Radar : import initial, hors simulation.</p>
                             <p>Données et simulations en mémoire uniquement, perdues au rechargement. Indicateurs globaux : tous les collaborateurs. CSV de consultation du scénario filtré, en heures décimales : ce fichier n’est pas une sauvegarde réimportable. Affichage des heures arrondi à la minute.</p>
                             {lastImportRefused && <p role="alert" className="text-rose-700 font-bold">Dernier import refusé : les chiffres affichés concernent les données précédentes.</p>}
                             {importError && modal !== 'PASTE' && <p role="alert" className="text-rose-700">{importError}</p>}
                         </div>
                         <div className="bg-white px-6 py-4 rounded-2xl shadow-sm border border-slate-200 mb-8 relative">
                             <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-4 text-center">Pilotage Temporel ({viewMode})</h3>
-                            <input type="range" min="0" max={viewMode === '7J' ? 6 : 13} step="1" value={pivot} onChange={(e) => setPivot(Number(e.target.value))} className="range-slider" aria-label="Jour considéré réalisé, sans consolidation des simulations" />
+                            <input type="range" min="0" max={viewMode === '7J' ? 6 : 13} step="1" value={pivot} onChange={(e) => setPivot(Number(e.target.value))} className="range-slider" aria-label="Repère de lecture de la période, sans validation des simulations en réalisé" />
                             <div className="flex justify-between mt-2 overflow-hidden">
                                 {labels.map((d, i) => (
                                     <div key={i} className={`flex flex-col items-center transition-all duration-300 ${i === pivot ? 'opacity-100 scale-110' : 'opacity-40 scale-90'}`}>
