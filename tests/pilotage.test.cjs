@@ -57,3 +57,22 @@ test('façade de présentation fidèle à analyze sur chaque régime et semaine'
   for(const key of ['total','h25','h50','cost','status'])assert.equal(r[key],original[key]);
  }
 });
+test('Reset global : toutes les SIM, y compris zéro, identique et seconde semaine',()=>{
+ let a=core.setSimulatedHours(agent(40,35),1,8);a=core.setSimulatedHours(a,12,0);
+ const b=core.setSimulatedHours(agent(43,40),5,2.25);
+ const before=structuredClone([a,b]);assert.equal(p.simulationCount([a,b]),3);
+ const reset=p.resetSimulations([a,b]);assert.equal(p.simulationCount(reset),0);
+ assert.deepEqual([a,b],before);
+ reset.forEach((item,i)=>{assert.deepEqual(item.schedule,before[i].schedule);assert.deepEqual(item.tactical,before[i].schedule);assert.equal(item.id,before[i].id);});
+});
+test('Reset : les coûts et volumes reviennent à la référence sur 7J S1/S2 et 14J',()=>{
+ const rows=[core.setSimulatedHours(agent(48,30),5,2),core.setSimulatedHours(agent(35,43),12,2.25)];
+ const reset=p.resetSimulations(rows);
+ for(const mode of ['7J','14J'])for(const week of [0,1])for(const item of reset){
+  const result=p.compare(item,mode,week);assert.deepEqual(result.before,result.after);assert.deepEqual(result.delta,{total:0,h25:0,h50:0,cost:0});
+ }
+});
+test('Reset ne remplace pas un import sans SIM par des zéros',()=>{
+ const a=agent(40,45);Object.freeze(a.schedule);Object.freeze(a.tactical);Object.freeze(a);
+ const reset=p.resetSimulations([a]);assert.deepEqual(reset[0].schedule,a.schedule);assert.notEqual(reset[0].tactical,a.schedule);assert.equal(p.simulationCount(reset),0);
+});

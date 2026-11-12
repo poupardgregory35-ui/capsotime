@@ -1,0 +1,267 @@
+{
+  "date": "2026-11-12",
+  "timeZone": "Europe/Paris",
+  "branch": "fix/fiabilisation-capsotime",
+  "baselineMission4": "c350e27fe344141bdc897e54692fc072517b04df",
+  "primaryUsage": "PC keyboard and mouse",
+  "unitTests": {
+    "Europe/Paris": {
+      "passed": 79,
+      "failed": 0
+    },
+    "UTC": {
+      "passed": 79,
+      "failed": 0
+    }
+  },
+  "existingUnitTestsPreserved": 73,
+  "addedUnitTests": 6,
+  "engineDifferentialComparisonsPerRun": 1000,
+  "browser": {
+    "passed": 41,
+    "runtime": {
+      "chromiumSandbox": true,
+      "tlsBypass": false,
+      "playwright": "1.62.1",
+      "react": "18.3.1",
+      "babel": "8.1.2",
+      "completeDurationsRequired": true,
+      "pdfjs": "6.5.438"
+    },
+    "pageErrors": [],
+    "externalRequests": [],
+    "checks": [
+      {
+        "name": "démo interactive, régime entreprise et règles provisoires visibles",
+        "status": "passed"
+      },
+      {
+        "name": "Régulation par défaut : aucun montant financier ni onglet économique",
+        "status": "passed"
+      },
+      {
+        "name": "entrée Direction : même interface, indicateurs et onglet supplémentaires",
+        "status": "passed"
+      },
+      {
+        "name": "49/0 auparavant vert : visible dans les deux filtres, placé avant 84h sans HS50",
+        "status": "passed"
+      },
+      {
+        "name": "simulation exacte 2h15, aperçu immédiat sans application puis annulation",
+        "status": "passed"
+      },
+      {
+        "name": "simulation précise appliquée : même résultat dans fiche et consolidation",
+        "status": "passed"
+      },
+      {
+        "name": "validation, raccourcis ±2h, clavier et maintien du foyer",
+        "status": "passed"
+      },
+      {
+        "name": "SIM conservée sur 14 repères aller/retour : coûts, filtres, tri, CSV invariants",
+        "status": "passed"
+      },
+      {
+        "name": "SIM zéro et identique à l’import, conservée au passage du repère",
+        "status": "passed"
+      },
+      {
+        "name": "bonne semaine S2 : 45h et 2 HS50, simulation S2 et export cohérents",
+        "status": "passed"
+      },
+      {
+        "name": "repli 48/30 → 50/30 : coût intégral 372,32€ annoncé avant application",
+        "status": "passed"
+      },
+      {
+        "name": "HS25 flexibilité sans alarme50 et filtres cumulables",
+        "status": "passed"
+      },
+      {
+        "name": "décimales françaises, en-tête et matricule",
+        "status": "passed"
+      },
+      {
+        "name": "import invalide refusé atomiquement",
+        "status": "passed"
+      },
+      {
+        "name": "cellule vide signalée et jamais acceptée implicitement",
+        "status": "passed"
+      },
+      {
+        "name": "homonymes sans matricule bloqués",
+        "status": "passed"
+      },
+      {
+        "name": "homonymes avec matricules séparés",
+        "status": "passed"
+      },
+      {
+        "name": "filtre réduit les fiches, sans modifier les totaux de tous les collaborateurs",
+        "status": "passed"
+      },
+      {
+        "name": "CSV téléchargé : décimales, quoting et formule neutralisée",
+        "status": "passed"
+      },
+      {
+        "name": "réimport de consultation refusé sans altération",
+        "status": "passed"
+      },
+      {
+        "name": "PDF valide : extraction locale avec PDF.js maintenu",
+        "status": "passed"
+      },
+      {
+        "name": "signature PDF invalide expliquée",
+        "status": "passed"
+      },
+      {
+        "name": "PDF endommagé intercepté par PDF.js",
+        "status": "passed"
+      },
+      {
+        "name": "PDF sans texte refusé sans OCR",
+        "status": "passed"
+      },
+      {
+        "name": "PDF partiellement sans texte refusé atomiquement",
+        "status": "passed"
+      },
+      {
+        "name": "limite de 25 pages appliquée",
+        "status": "passed"
+      },
+      {
+        "name": "limite de 10 Mio appliquée avant extraction",
+        "status": "passed"
+      },
+      {
+        "name": "import de 7 jours et vue 14 jours protégée",
+        "status": "passed"
+      },
+      {
+        "name": "rechargement et effacement, limite de mémoire explicite",
+        "status": "passed"
+      },
+      {
+        "name": "captures ordinateur/mobile, cellules lisibles et absence de fuite réseau",
+        "status": "passed"
+      },
+      {
+        "name": "8h → 6h : modification individuelle, référence réalisée et autre salarié conservés",
+        "status": "passed"
+      },
+      {
+        "name": "plusieurs journées et salariés : aller-retour par recherche sans perte des SIM",
+        "status": "passed"
+      },
+      {
+        "name": "Direction : effets économiques des mêmes SIM et consolidation complète malgré recherche",
+        "status": "passed"
+      },
+      {
+        "name": "Reset général en un clic : annule aussi les SIM hors du filtre sans effacer les imports",
+        "status": "passed"
+      },
+      {
+        "name": "actualisation invalide : conserve SIM, valeurs source, régime et horodatage",
+        "status": "passed"
+      },
+      {
+        "name": "actualisation valide : remplace, efface les SIM, conserve le régime et recalcule",
+        "status": "passed"
+      },
+      {
+        "name": "Direction 7J S2 et 14J : tableaux économiques et alertes cohérents avec le même régime",
+        "status": "passed"
+      },
+      {
+        "name": "Reset depuis l’onglet économique : consolidation recalculée immédiatement",
+        "status": "passed"
+      },
+      {
+        "name": "aucun stockage persistant, session et simulations absentes après rechargement",
+        "status": "passed"
+      },
+      {
+        "name": "Direction mobile : même application, tableau économique défilant et retour Régulation",
+        "status": "passed"
+      },
+      {
+        "name": "PC clavier : ouvrir, saisir et appliquer avec Entrée, annuler avec Échap, puis accéder à Direction",
+        "status": "passed"
+      }
+    ]
+  },
+  "standalone": {
+    "checks": [
+      {
+        "name": "monofichier : Régulation sans finance ni onglet économique",
+        "status": "passed"
+      },
+      {
+        "name": "collage CSV strict dans le fichier autonome",
+        "status": "passed"
+      },
+      {
+        "name": "8h → 6h et aperçu horaire sans montant financier",
+        "status": "passed"
+      },
+      {
+        "name": "accès démo et onglet Direction sans perte de simulation",
+        "status": "passed"
+      },
+      {
+        "name": "Reset économique, retour Régulation et annulation de toutes les SIM",
+        "status": "passed"
+      },
+      {
+        "name": "rechargement : aucun scénario ni session restaurés",
+        "status": "passed"
+      },
+      {
+        "name": "autonomie : aucune ressource réseau supplémentaire ou erreur JavaScript",
+        "status": "passed"
+      }
+    ],
+    "pageErrors": [],
+    "externalRequests": [],
+    "runtime": {
+      "chromiumSandbox": true
+    },
+    "directFileOpening": "Non vérifiée : la politique du navigateur de mission bloque file://. Vérification du monofichier en HTTP local, sans ressource auxiliaire.",
+    "status": "passed"
+  },
+  "vendorResourcesVerified": 13,
+  "protectedFilesUnchanged": {
+    "lib/core.js": true,
+    "lib/pdf-import.js": true,
+    "tests/core.test.cjs": true,
+    "tests/fixtures/baseline-core.cjs": true,
+    "AUDIT_METIER_CAPSOTIME.md": true,
+    "COMPTE_RENDU_MISSION4.md": true,
+    "VALIDATION_METIER_REGLES.md": true,
+    "vercel.json": true
+  },
+  "security": "Public demo code CAPSO-DEMO, interface gating only; no real security; asynchronous replaceable provider, session in memory",
+  "persistence": "No scenario/history persistence; reload discards imports, simulations and demo session",
+  "conventionalValidation": "Pending explicit project-owner decision, formulas and parameters unchanged",
+  "limits": [
+    "No certified ERP validation status in the existing import format",
+    "Manual imports, no live ERP connection",
+    "Standalone PDF requires full folder version over HTTP",
+    "Direct file opening not verified; blocked by mission browser policy",
+    "No field regulator observation or measured human time saving",
+    "Chromium verification, not cross-browser certification"
+  ],
+  "deliveredSha256": {
+    "index.html": "bf0ad44782ba05f072a1a7f9be100ee7b5a2cd897b4b5de17cc14d29d4703d43",
+    "lib/pilotage.js": "946c97c00bab765c4f8e51e895e13525f8e6cc8a02a15969a957c295199a3e36",
+    "lib/access.js": "abbae4c69a5131563760104c5c535868699260c6649efccacd9dccd5c479f39a",
+    "prototype/CapsoTime_Prototype.html": "f161f9ad6a92815712094a7d54c536df10cb4aae15445121f4d7911823388b9e"
+  }
+}

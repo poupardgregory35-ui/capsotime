@@ -1,10 +1,16 @@
 # CapsoTime — prototype fiabilisé
 
-**Mission 4 publiée pour examen, sans déploiement :** [guide d’essai](PUBLICATION_MISSION4.md) · [télécharger le prototype HTML autonome](https://github.com/poupardgregory35-ui/capsotime/raw/refs/heads/fix/fiabilisation-capsotime/prototype/CapsoTime_Prototype.html) · [compte rendu](COMPTE_RENDU_MISSION4.md) · [tableau de validation métier](VALIDATION_METIER_REGLES.md). Le monofichier permet la démo et le collage Excel/CSV ; la version complète ci-dessous conserve l’import PDF. GitHub met les fichiers à disposition sans exécuter l’application.
+**Mission 5 — Régulation et Direction, sans déploiement :** [guide d’essai](GUIDE_ESSAI_MISSION5.md) · [télécharger le prototype HTML autonome](https://github.com/poupardgregory35-ui/capsotime/raw/refs/heads/fix/fiabilisation-capsotime/prototype/CapsoTime_Prototype.html) · [compte rendu](COMPTE_RENDU_MISSION5.md) · [tableau de validation métier](VALIDATION_METIER_REGLES.md). Le monofichier permet la démo et le collage Excel/CSV ; la version complète ci-dessous conserve l’import PDF. GitHub met les fichiers à disposition sans exécuter l’application.
 
-![Aperçu de la simulation avec comparaison avant/après](prototype/avant-apres.png)
+![Régulation sur PC : heures et risques, sans finance](prototype/regulation.png)
 
 Application locale dans le navigateur, sans backend, compte, base de données ou appel d’IA. Les données et simulations restent en mémoire : un rechargement les perd. Le CSV est un export de consultation, pas une sauvegarde.
+
+## Régulation et Direction — mission 5
+
+L’usage PC au clavier et à la souris est la référence de conception et de validation. La Régulation masque les montants financiers. **Direction**, code public **`CAPSO-DEMO`**, ajoute les estimations et l’onglet économique dans la même application. Ce contrôle dans le navigateur n’est pas une sécurité réelle et ne protège pas les données. Le fournisseur d’accès asynchrone de `lib/access.js` est remplaçable via `App({accessProvider})` ; une future authentification sécurisée devra vérifier identité, session et autorisation des données côté serveur. Aucun backend d’authentification n’est fourni par ce prototype.
+
+**Reset simulations** annule toutes les modifications sans effacer la référence importée. **Actualiser les données** est un nouvel import manuel : seules des données valides remplacent la référence et effacent les SIM. L’heure de dernière actualisation s’affiche en heure de Paris. Un import de 14 jours conserve le régime choisi ; une source limitée à 7 jours ne permet que le calcul 7 jours. Aucun connecteur ERP opérationnel n’est annoncé. Le format source actuel ne transmet pas de statut de validation ERP ; le repère de lecture ne le remplace pas.
 
 ## Exécution locale
 
@@ -71,7 +77,7 @@ Les PDF doivent contenir du texte et le même format structuré complet avec mat
 
 Les fonctions `calcWeekCost` et `analyze`, ainsi que leurs paramètres, sont conservées à l’identique depuis le commit audité `1bf769fc423a6e247e190788417164d4912d4101`. Les tests le vérifient et comparent 1 000 résultats sur des entrées déterministes. Ces tests caractérisent le code existant ; ils ne constituent pas une validation juridique ou conventionnelle.
 
-Le libellé **Coût chargé des HS** décrit la rémunération complète des HS avec leurs majorations et le coefficient de charges du modèle. Il ne désigne ni la seule majoration, ni la masse salariale complète, ni une économie automatiquement réalisable. Les seuils, la base 35h/78h et la branche de repli après 48h ne sont pas réinterprétés.
+Le libellé **Coût chargé estimé des HS**, visible en Direction, décrit la rémunération complète des HS avec leurs majorations et le coefficient de charges du modèle. Il ne désigne ni la seule majoration, ni la masse salariale complète, ni une économie automatiquement réalisable. Les seuils, la base 35h/78h et la branche de repli après 48h ne sont pas réinterprétés.
 
 Le radar d’import a été retiré du parcours principal en mission 4 : les alertes nommées, filtres et tri suivent le scénario affiché. Le volume hebdomadaire >48h et les HS à 50 % sont deux signaux distincts ; les HS à 25 % constituent une zone de flexibilité. Le tri place les volumes >48h en premier, puis les HS50, puis les HS25. Les fiches et export partagent la même fonction de scénario. Les indicateurs globaux portent sur tous les collaborateurs ; le CSV porte sur les fiches filtrées.
 
@@ -105,6 +111,7 @@ Les parcours utilisent Playwright **déjà disponible** dans l’environnement d
 
 ```sh
 node tests/browser.cjs
+node tests/standalone.cjs
 ```
 
 Ce script démarre et arrête son propre serveur local. Il exige le sandbox Chromium actif (`chromiumSandbox:true`), bloque les requêtes externes et ne contourne pas TLS. Si le confinement de commande empêche le sandbox du navigateur, utiliser un environnement autorisé compatible ; ne pas ajouter `--no-sandbox` ou désactiver la sécurité Web. Dans l’environnement de mission, l’exécution hors du confinement de commande, autorisée, a permis de garder le sandbox Chromium actif.
@@ -124,3 +131,7 @@ Aucun déploiement de production, PR ou fusion n’est réalisé par cette missi
 ## Livraison de la mission 4
 
 `COMPTE_RENDU_MISSION4.md` décrit les changements et les parcours à essayer. `VALIDATION_METIER_REGLES.md` contient les sources, comparaisons et décisions attendues du porteur. Les calculs portent le statut provisoire dans le prototype. Le rapport historique `AUDIT_METIER_CAPSOTIME.md` reste intact. L’actualisation se fait par import manuel, sans connexion temps réel ni persistance ajoutée.
+
+## Résultats de mission 5
+
+Voir `COMPTE_RENDU_MISSION5.md`, `GUIDE_ESSAI_MISSION5.md` et `verification/mission5-results.json`. Les rapports et résultats des missions antérieures restent conservés comme documents historiques. Aucun historique de scénarios, stockage persistant, connexion ERP automatique ou formule conventionnelle nouvelle n’est ajouté.

@@ -28,3 +28,13 @@ Les évolutions de présentation de la mission 4 remplacent le radar et les filt
 ## Publication GitHub autorisée après livraison
 
 Le porteur demande de publier les fichiers de la mission 4 sur la branche dédiée pour les examiner et tester le prototype, sans fusion ni déploiement. Cette autorisation permet le commit et la publication des travaux des missions précédentes et de la mission 4 ; elle ne lance pas de mission 5 et ne valide aucune règle conventionnelle. `PUBLICATION_MISSION4.md` décrit l’accès et l’essai. La configuration Vercel ajoutée empêche le déploiement automatique de cette branche.
+
+## Mission 5 — Régulation, Direction et durée de vie des simulations
+
+Le porteur demande une seule application : Régulation sans montants financiers, accès Direction de démonstration dans le navigateur et onglet consolidé Pilotage économique. Le code public CAPSO-DEMO teste le parcours ; il ne constitue pas une sécurité réelle. L’adaptateur d’accès est asynchrone et remplaçable, sans backend ni compte créé dans cette mission.
+
+Les SIM sont individuelles, cumulables sur plusieurs journées et salariés, sans transfert automatique d’heures. Reset les annule toutes sans effacer les imports. Une actualisation valide remplace la référence et efface les SIM ; une actualisation invalide ou annulée conserve données, SIM et horodatage. Recharger ne restaure ni import ni scénario. Aucun stockage persistant, historique ou archivage des scénarios n’est ajouté.
+
+Un import de 14 jours conserve le régime entreprise déjà choisi ; un import limité à 7 jours active le calcul 7 jours et ne permet pas de fabriquer une seconde semaine. Les formules et paramètres ne changent pas. Le repère ne valide aucune heure ERP : le format existant transmet des durées, sans statut de validation ERP certifié.
+
+Le porteur précise que 99 % des consultations se feront sur PC : le PC au clavier et à la souris est donc la référence de validation, avec simple compatibilité mobile. La mission n’autorise ni fusion dans main, ni déploiement en production, ni dépense ; la désactivation des déploiements automatiques de la branche reste conservée.

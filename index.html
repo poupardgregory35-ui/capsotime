@@ -12,6 +12,7 @@
     <script src="vendor/standalone-8.1.2/babel.min.js"></script>
     <script src="lib/core.js"></script>
     <script src="lib/pilotage.js"></script>
+    <script src="lib/access.js"></script>
     <script src="lib/pdf-import.js"></script>
 
     <style>
@@ -103,7 +104,7 @@
     <div id="root"></div>
 
     <script type="text/babel">
-        const { useState, useMemo, useEffect } = React;
+        const { useState, useMemo, useEffect, useRef } = React;
 
         const { DEFAULT_CONFIG, LABELS_7J, LABELS_14J } = CapsoCore;
         const Utils = CapsoCore;
@@ -129,12 +130,31 @@
             Money: () => <svg className="w-5 h-5 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
         };
 
-        const Comparison = ({ before, after, caption = 'Import → Scénario' }) => (
+        function useDialogFocus(selector, inputId, onClose) {
+            const closeRef=useRef(onClose); closeRef.current=onClose;
+            useEffect(()=>{
+                const previous=document.activeElement;
+                const input=document.getElementById(inputId); input?.focus(); input?.select();
+                const keydown=e=>{
+                    if(e.key==='Escape'){e.preventDefault();closeRef.current();}
+                    if(e.key==='Tab'){
+                        const items=[...(document.querySelector(selector)?.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)') || [])];
+                        const first=items[0],last=items[items.length-1];
+                        if(e.shiftKey && document.activeElement===first){e.preventDefault();last?.focus();}
+                        else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first?.focus();}
+                    }
+                };
+                document.addEventListener('keydown',keydown);
+                return ()=>{document.removeEventListener('keydown',keydown);previous?.focus();};
+            },[]);
+        }
+
+        const Comparison = ({ before, after, financial = false, caption = 'Import → Scénario' }) => (
             <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left" aria-label={caption}>
+                <table className="w-full text-xs text-left" style={financial ? {minWidth:'380px'} : undefined} aria-label={caption}>
                     <caption className="text-left font-bold text-slate-600 mb-2">{caption}</caption>
                     <thead><tr className="text-slate-500"><th>Compteur</th><th>Avant</th><th>Après</th><th>Écart</th></tr></thead>
-                    <tbody>{[['total','Volume'],['h25','HS 25 %'],['h50','HS 50 %'],['cost','Coût chargé des HS']].map(([key,label]) => (
+                    <tbody>{[['total','Volume'],['h25','HS 25 %'],['h50','HS 50 %'],...(financial ? [['cost','Coût chargé estimé des HS']] : [])].map(([key,label]) => (
                         <tr key={key} className="border-t border-slate-100"><th className="py-2 font-medium">{label}</th>
                             <td>{key === 'cost' ? money(before[key]) : Utils.fmtHours(before[key])}</td>
                             <td className="font-bold">{key === 'cost' ? money(after[key]) : Utils.fmtHours(after[key])}</td>
@@ -144,7 +164,7 @@
             </div>
         );
 
-        const AgentCard = ({ agent, pivot, viewMode, selectedWeek, config, onEdit }) => {
+        const AgentCard = ({ agent, pivot, viewMode, selectedWeek, config, financial = false, onEdit }) => {
             const {before, after:stats, delta} = Pilotage.compare(agent, viewMode, selectedWeek, config);
             const start = viewMode === '7J' ? selectedWeek * 7 : 0;
             const days = viewMode === '7J' ? 7 : 14;
@@ -152,17 +172,17 @@
             return (
                 <article data-testid="agent-card" data-agent-id={agent.id} className={`p-4 rounded-xl border mb-3 ${riskClass}`}>
                     <div className="flex flex-wrap justify-between gap-2 mb-3">
-                        <div><h3 className="font-bold text-sm">{agent.name}</h3>
+                        <div><h3 className="font-bold text-sm">{agent.name}</h3>{agent.sourceId && <p className="text-[10px] text-slate-500">Matricule {agent.sourceId}</p>}
                             <div className="flex flex-wrap gap-2 text-xs mt-1">
                                 {stats.over48 && <strong className="text-rose-800">Volume hebdomadaire &gt; 48 h · à vérifier</strong>}
-                                {stats.has50 && <strong className="text-orange-800">HS 50 % · vigilance économique</strong>}
+                                {stats.has50 && <strong className="text-orange-800">HS 50 % · {financial ? 'vigilance économique' : 'vigilance horaire'}</strong>}
                                 {stats.flexible && <span className="text-sky-800">HS 25 % · zone de flexibilité</span>}
                                 {!stats.h25 && !stats.h50 && <span className="text-slate-600">Sans HS dans le modèle</span>}
                             </div>
                         </div>
                         <div className="text-right text-xs"><strong className="text-xl">{Utils.fmtHours(stats.total)}</strong>
                             <div>HS 25 % : {Utils.fmtHours(stats.h25)} · HS 50 % : {Utils.fmtHours(stats.h50)}</div>
-                            <div>Coût chargé des HS : <strong>{money(stats.cost)}</strong></div>
+                            <>{financial && <div>Coût chargé estimé des HS : <strong>{money(stats.cost)}</strong></div>}</>
                         </div>
                     </div>
                     <div className={viewMode === '7J' ? 'grid-7' : 'grid-14'}>
@@ -186,7 +206,7 @@
                     </div>
                     <div className="flex flex-wrap justify-between gap-2 text-xs mt-3 text-slate-600">
                         <span>Import {Utils.fmtHours(before.total)} → Scénario {Utils.fmtHours(stats.total)} ({signedHours(delta.total)})</span>
-                        <span>Coût HS : {money(before.cost)} → {money(stats.cost)} ({signedMoney(delta.cost)})</span>
+                        {financial && <span>Coût HS estimé : {money(before.cost)} → {money(stats.cost)} ({signedMoney(delta.cost)})</span>}
                     </div>
                     <div className="text-[11px] text-slate-500 mt-1">
                         {viewMode === '14J' ? `S1 ${Utils.fmtHours(stats.weeklyTotals[0])} · S2 ${Utils.fmtHours(stats.weeklyTotals[1])} · ${stats.fallback ? 'Repli du modèle : calcul par semaine' : 'Calcul 14 jours du modèle'}` : `Calcul 7 jours · S${selectedWeek+1}`}
@@ -196,7 +216,7 @@
             );
         };
 
-        const SimulationDialog = ({ agent, dayIndex, viewMode, selectedWeek, config, onApply, onClose }) => {
+        const SimulationDialog = ({ agent, dayIndex, viewMode, selectedWeek, config, financial = false, onApply, onClose }) => {
             const initial = Utils.dayState(agent,dayIndex,0).value;
             const [value,setValue] = useState(String(initial).replace('.',','));
             const parsed = Utils.parseDuration(value);
@@ -204,21 +224,7 @@
             const before = Pilotage.inspect(Utils.scenarioSchedule(agent),viewMode,selectedWeek,config);
             const candidate = valid ? Utils.setSimulatedHours(agent,dayIndex,parsed.value) : null;
             const after = candidate ? Pilotage.inspect(Utils.scenarioSchedule(candidate),viewMode,selectedWeek,config) : before;
-            useEffect(() => {
-                const previous=document.activeElement;
-                const input=document.getElementById('simulation-duration'); input?.focus(); input?.select();
-                const keydown=e=>{
-                    if(e.key==='Escape')onClose();
-                    if(e.key==='Tab'){
-                        const items=[...document.querySelectorAll('[data-simulation-dialog] button:not(:disabled), [data-simulation-dialog] input')];
-                        const first=items[0],last=items[items.length-1];
-                        if(e.shiftKey && document.activeElement===first){e.preventDefault();last?.focus();}
-                        else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first?.focus();}
-                    }
-                };
-                document.addEventListener('keydown',keydown);
-                return ()=>{document.removeEventListener('keydown',keydown);previous?.focus();};
-            },[]);
+            useDialogFocus('[data-simulation-dialog]', 'simulation-duration', onClose);
             const adjust = delta => {if(valid)setValue(String(Math.round((parsed.value+delta)*1e8)/1e8).replace('.',','));};
             return <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4">
                 <form data-simulation-dialog role="dialog" aria-modal="true" aria-labelledby="simulation-title" className="bg-white rounded-2xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto"
@@ -233,7 +239,7 @@
                     </div>
                     <p id="duration-help" className="text-xs text-slate-500 mb-4">Exemples : 07:45 ou 7,75. Zéro est une simulation explicite.</p>
                     {!valid && <p role="alert" className="text-rose-700 text-sm mb-3">Saisir une durée complète valide (HH:MM ou heures décimales).</p>}
-                    <div aria-live="polite"><Comparison before={before} after={after} caption="Scénario actuel → Simulation proposée" />
+                    <div aria-live="polite"><Comparison before={before} after={after} financial={financial} caption="Scénario actuel → Simulation proposée" />
                         {after.over48 && <p className="text-sm text-rose-800 font-bold mt-2">Volume hebdomadaire &gt; 48 h · à vérifier.</p>}
                         {before.fallback !== after.fallback && <p className="text-sm text-amber-800 mt-2">Changement de branche du modèle 14 jours : l’impact inclut un recalcul par semaine.</p>}
                     </div>
@@ -246,8 +252,76 @@
             </div>;
         };
 
-        const App = () => {
+        const DirectionDialog = ({ provider, onSuccess, onClose }) => {
+            const [code,setCode]=useState('');
+            const [busy,setBusy]=useState(false);
+            const [error,setError]=useState('');
+            useDialogFocus('[data-direction-dialog]', 'direction-code', ()=>{if(!busy)onClose();});
+            const submit=async e=>{
+                e.preventDefault(); if(busy)return;
+                setBusy(true); setError('');
+                try {
+                    const session=await provider.signIn({code});
+                    if(session?.role!=='direction')throw new Error('Accès Direction non autorisé.');
+                    onSuccess(session);
+                } catch(error) {setError(error.message || 'Accès Direction indisponible.');setBusy(false);}
+            };
+            return <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4">
+                <form data-direction-dialog role="dialog" aria-modal="true" aria-labelledby="direction-title" onSubmit={submit} className="bg-white rounded-2xl p-6 w-full max-w-lg">
+                    <h2 id="direction-title" className="font-bold text-lg">Accès Direction · démonstration</h2>
+                    <p className="my-3 text-sm text-slate-600">Même interface, avec les estimations financières et l’onglet Pilotage économique.</p>
+                    <label htmlFor="direction-code" className="block font-bold text-sm">Code d’accès démo</label>
+                    <input id="direction-code" type="password" autoComplete="off" spellCheck="false" value={code} disabled={busy} onChange={e=>{setCode(e.target.value);setError('');}} className="border rounded-lg p-3 w-full mt-2" aria-describedby="direction-help" />
+                    <p id="direction-help" className="text-xs text-amber-900 my-3">Code public de test : <strong>{CapsoAccess.DEMO_CODE}</strong>. Ce contrôle dans le navigateur n’est pas une sécurité réelle et ne protège pas les données. Session en mémoire uniquement.</p>
+                    {error && <p role="alert" className="text-rose-700 text-sm mb-3">{error}</p>}
+                    <div className="flex justify-end gap-2">
+                        <button type="button" disabled={busy} onClick={onClose} className="p-2">Annuler</button>
+                        <button disabled={busy || !code} className="px-4 py-2 rounded-lg bg-indigo-600 text-white disabled:opacity-40">{busy ? 'Vérification…' : 'Entrer en Direction'}</button>
+                    </div>
+                </form>
+            </div>;
+        };
+
+        const EconomicPanel = ({ agents, viewMode, selectedWeek, config, totals, importMeta, onShowAgent }) => (
+            <section data-testid="economic-view" aria-label="Pilotage économique" className="space-y-4">
+                <div className="bg-white border rounded-xl p-4">
+                    <h2 className="text-lg font-bold">Pilotage économique · situation courante</h2>
+                    <p className="text-xs text-slate-600 mt-1">Tous les collaborateurs · {viewMode==='7J' ? `7 jours, semaine ${selectedWeek+1}` : '14 jours'} · source {importMeta ? 'actualisée manuellement' : 'de démonstration'}. Les filtres de Régulation ne réduisent pas cette consolidation.</p>
+                    <div className="mt-4" data-testid="economic-comparison"><Comparison before={totals.before} after={totals.after} financial caption="Tous les collaborateurs · Import → Scénario courant" /></div>
+                </div>
+                <div className="bg-white border rounded-xl p-4 overflow-x-auto">
+                    <table data-testid="economic-details" className="w-full text-xs text-left" style={{minWidth:'720px'}}>
+                        <caption className="text-left font-bold mb-3">Conséquences par salarié · coûts estimés des HS</caption>
+                        <thead><tr className="text-slate-500"><th>Salarié</th><th>Volume scénario</th><th>HS 25 %</th><th>HS 50 %</th><th>Coût import</th><th>Coût scénario</th><th>Écart</th></tr></thead>
+                        <tbody>{agents.map(agent=>{
+                            const {before,after,delta}=Pilotage.compare(agent,viewMode,selectedWeek,config);
+                            return <tr key={agent.id} className="border-t"><th className="py-3 pr-3"><button className="text-indigo-700 underline" onClick={()=>onShowAgent(agent)}>{agent.name}{agent.sourceId ? ` · ${agent.sourceId}` : ''}</button></th><td>{Utils.fmtHours(after.total)}</td><td>{Utils.fmtHours(after.h25)}</td><td>{Utils.fmtHours(after.h50)}</td><td>{money(before.cost)}</td><td className="font-bold">{money(after.cost)}</td><td>{signedMoney(delta.cost)}</td></tr>;
+                        })}</tbody>
+                    </table>
+                    {!agents.length && <p className="py-4 text-slate-500">Aucune donnée</p>}
+                </div>
+                <p className="text-xs text-slate-600">Estimation économique : rémunération des HS et majorations × {config.CHARGES}, au taux de {config.RATE.toLocaleString('fr-FR')} €/h. Ni donnée de paie, ni masse salariale complète, ni rentabilité nette. Une hausse ou baisse de coût HS ne démontre pas une variation de marge. Montants et écarts arrondis séparément au centime, sans arrondi intermédiaire dans les calculs.</p>
+            </section>
+        );
+
+        const App = ({accessProvider}) => {
             const [config] = useState(DEFAULT_CONFIG);
+            const [access] = useState(()=>accessProvider || CapsoAccess.createDemoProvider());
+            const [session,setSession] = useState(null);
+            const [activeTab,setActiveTab] = useState('REGULATION');
+            const [search,setSearch] = useState('');
+            const [notice,setNotice] = useState('');
+            const isDirection = session?.role === 'direction';
+            useEffect(()=>{
+                let active=true;
+                access.getSession().then(value=>{if(active)setSession(value);}).catch(()=>{if(active)setNotice('Accès Direction indisponible.');});
+                return ()=>{active=false;};
+            },[access]);
+            const leaveDirection=async()=>{
+                setSession(null);setActiveTab('REGULATION');setEditing(null);setModal(null);
+                await access.signOut();
+                setNotice('Retour en Régulation · simulations conservées.');
+            };
             const [agents, setAgents] = useState(MOCK_DATA);
             const [viewMode, setViewMode] = useState('14J');
             const [pivot, setPivot] = useState(4);
@@ -284,15 +358,22 @@
                 periodDays:importDays, confirmPeriod
             }), [pasteText, importDays, confirmPeriod]);
             const openImport = () => {
-                setImportDays(viewMode === '7J' ? 7 : 14); setConfirmPeriod(false);
-                setImportError(''); setModal('PASTE');
+                setImportDays(importMeta?.periodDays || 14); setConfirmPeriod(false);
+                setImportError(''); setNotice(''); setModal('PASTE');
             };
             const updatePaste = (text) => {
                 setPasteText(text); setConfirmPeriod(false); setImportError('');
             };
 
 
-            const handleEdit = (id,dayIndex) => setEditing({id,dayIndex});
+            const handleEdit = (id,dayIndex) => {
+                const agent=agents.find(item=>item.id===id);
+                if(agent && Utils.dayState(agent,dayIndex,pivot).status!=='REALIZED')setEditing({id,dayIndex});
+            };
+            const handleReset=()=>{
+                setAgents(prev=>Pilotage.resetSimulations(prev));setEditing(null);
+                setNotice('Toutes les simulations ont été annulées. Les données source sont conservées.');
+            };
             const handleApply = hours => {
                 setAgents(prev=>prev.map(a=>a.id===editing.id ? Utils.setSimulatedHours(a,editing.dayIndex,hours) : a));
                 setEditing(null);
@@ -309,11 +390,14 @@
                     return;
                 }
                 setAgents(importReport.agents);
-                setSelectedWeek(0); setPivot(0); setFilters(['ALL']);
+                setSelectedWeek(0); setPivot(0); setFilters(['ALL']);setSearch('');setEditing(null);
                 setImportMeta({periodDays:importReport.periodDays, periodStart:importReport.periodStart,
                     missingCount:importReport.missingCount, format:importReport.format, importedAt:Date.now()});
-                setViewMode(importReport.periodDays === 7 ? '7J' : '14J');
+                // Une actualisation de 14 jours ne change pas le régime entreprise choisi.
+                // Une source limitée à 7 jours ne peut pas alimenter un calcul 14 jours.
+                if(importReport.periodDays === 7)setViewMode('7J');
                 setLastImportRefused(false); setModal(null); setPasteText(''); setImportError('');
+                setNotice('Données actualisées · les simulations précédentes ont été effacées.');
             };
 
             const handleFileUpload = async (e) => {
@@ -331,10 +415,11 @@
             };
 
             const handleExport = () => {
-                if (!displayAgents.length) { setImportError('Aucune donnée à exporter.'); return; }
+                const exportedAgents=isDirection && activeTab==='ECONOMIC' ? agents : displayAgents;
+                if (!exportedAgents.length) { setImportError('Aucune donnée à exporter.'); return; }
                 try {
-                    const schedules = displayAgents.map(agent => Pilotage.windowSchedule(Utils.scenarioSchedule(agent),viewMode,selectedWeek));
-                    const csv = Utils.exportCSV(displayAgents, viewMode, config, schedules);
+                    const schedules = exportedAgents.map(agent => Pilotage.windowSchedule(Utils.scenarioSchedule(agent),viewMode,selectedWeek));
+                    const csv = Utils.exportCSV(exportedAgents, viewMode, config, schedules);
                     const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
                     const link = document.createElement('a');
                     link.href = url; link.download = `CapsoTime_Consultation_${viewMode}${viewMode==='7J' ? '_S'+(selectedWeek+1) : ''}.csv`;
@@ -352,9 +437,10 @@
                 return {before,after};
             },[agents,viewMode,selectedWeek,config]);
             const ranked=agents.map(agent=>({agent,stats:Pilotage.inspect(Utils.scenarioSchedule(agent),viewMode,selectedWeek,config)}));
-            const displayAgents=ranked.filter(({stats})=>filters.some(f=>Pilotage.matches(stats,f)))
+            const displayAgents=ranked.filter(({agent,stats})=>filters.some(f=>Pilotage.matches(stats,f)) && `${agent.name} ${agent.sourceId || ''}`.toLocaleLowerCase('fr').includes(search.toLocaleLowerCase('fr').trim()))
                 .sort((a,b)=>b.stats.priority-a.stats.priority || b.stats.h50-a.stats.h50 || b.stats.total-a.stats.total || String(a.agent.id).localeCompare(String(b.agent.id)))
                 .map(row=>row.agent);
+            const simulatedCount=Pilotage.simulationCount(agents);
             const periodDays=importMeta?.periodDays || 14;
             const labels=Array.from({length:periodDays},(_,i)=>dayLabel(i));
             const editedAgent=editing && agents.find(a=>a.id===editing.id);
@@ -362,7 +448,7 @@
             return (
                 <div className="pb-20">
                     <div className="glass-header sticky top-0 z-50">
-                        <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-4">
+                        <div className="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-3">
 
                             <div className="bg-slate-100 p-1 rounded-lg flex flex-wrap items-center gap-1 font-bold text-[10px] shadow-inner border border-slate-200" aria-label="Régime de calcul de l’entreprise">
                                 <span className="px-2">Régime entreprise</span>
@@ -370,10 +456,12 @@
                                 <button disabled={importMeta?.periodDays === 7} title={importMeta?.periodDays === 7 ? 'Importer une période de 14 jours pour activer cette vue' : ''} onClick={() => setViewMode('14J')} className={`px-3 py-1.5 rounded-md transition-all ${viewMode === '14J' ? 'bg-white shadow text-indigo-600' : 'text-slate-400 hover:text-slate-600'}`}>14 JOURS</button>
                             </div>
 
-                            <div className="flex gap-2">
-                                <button onClick={openImport} className="p-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition" title="Importer"><Icons.Upload /></button>
-                                <button onClick={handleExport} className="p-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 transition" title="Exporter le scénario filtré en CSV de consultation"><Icons.Download /></button>
-                                <button onClick={() => { setAgents([]); setImportMeta(null); }} className="p-2 bg-white border border-rose-200 text-rose-500 rounded-lg hover:bg-rose-50 transition" title="Tout effacer"><Icons.Trash /></button>
+                            <div className="flex flex-wrap gap-2 items-center">
+                                <button onClick={openImport} className="p-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition" title="Actualiser les données"><span className="flex items-center gap-2"><Icons.Upload /><span className="text-xs font-bold">Actualiser les données</span></span></button>
+                                <button onClick={handleReset} disabled={!simulatedCount} title="Annuler toutes les simulations, sans effacer les données source" className="p-2 rounded-lg bg-white border border-slate-300 text-xs font-bold disabled:opacity-40">Reset simulations</button>
+                                <button data-testid="direction-toggle" onClick={()=>isDirection ? leaveDirection() : setModal('DIRECTION')} className="p-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold">{isDirection ? 'Quitter Direction' : 'Direction'}</button>
+                                <button onClick={handleExport} className="p-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 transition" title={activeTab==='ECONOMIC' && isDirection ? 'Exporter tous les collaborateurs du scénario courant en CSV de consultation' : 'Exporter le scénario filtré en CSV de consultation'}><Icons.Download /></button>
+                                <button onClick={() => { setAgents([]); setImportMeta(null);setSearch('');setNotice('Données et simulations effacées.'); }} className="p-2 bg-white border border-rose-200 text-rose-500 rounded-lg hover:bg-rose-50 transition" title="Tout effacer"><Icons.Trash /></button>
                             </div>
                         </div>
                     </div>
@@ -381,18 +469,26 @@
                     <div className="max-w-7xl mx-auto p-4 md:p-8 fade-in">
                         <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
                             <img src="capsotime.png" alt="CapsoTime" style={{height:'80px',width:'auto'}} />
-                            <div className="text-right"><h1 className="font-bold">Décider sur la période</h1>
+                            <div className="text-right"><h1 className="font-bold">{isDirection ? 'Direction · accès de démonstration' : 'Régulation'}</h1>
                                 <p className="text-sm text-slate-600">{viewMode==='7J' ? `Calcul 7 jours · Semaine ${selectedWeek+1}` : 'Calcul 14 jours · Semaines 1 et 2'}</p>
                             </div>
                         </div>
                         <div className="text-xs text-slate-600 mb-4 space-y-1">
                             <p className="font-bold text-amber-900">Règles de calcul provisoires · validation conventionnelle par le porteur du projet en attente.</p>
-                            <p>{importMeta ? `Données importées · ${importMeta.periodDays} jours${importMeta.periodStart ? ' à partir du lundi '+importMeta.periodStart : ' · lundi-dimanche'} · Actualisation manuelle : ${new Date(importMeta.importedAt).toLocaleString('fr-FR')}` : 'Données de démonstration fictives · actualisation par import manuel.'}</p>
-                            <p>Les risques de durée sont distincts de la vigilance économique à 50 %. Les durées source seules ne certifient pas une affectation.</p>
+                            <p>{importMeta ? `Données importées · ${importMeta.periodDays} jours${importMeta.periodStart ? ' à partir du lundi '+importMeta.periodStart : ' · lundi-dimanche'}` : 'Données de démonstration fictives.'}</p>
+                            <p data-testid="last-update">Dernière actualisation : {importMeta ? <time dateTime={new Date(importMeta.importedAt).toISOString()}>{new Date(importMeta.importedAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})} (Paris) · import manuel</time> : 'aucun import ERP · démonstration'}. Aucune connexion ERP automatique.</p>
+                            <p>Les durées importées restent la référence. CapsoTime ne valide jamais les heures réelles ; le repère ne prouve pas leur validation ERP.</p>
+                            <p data-testid="simulation-count">{simulatedCount} journée(s) SIM en cours · Reset ou actualisation valide pour les annuler.</p>
+                            {notice && <p role="status" className="font-bold text-indigo-800">{notice}</p>}
                             {lastImportRefused && <p role="alert" className="text-rose-700 font-bold">Dernier import refusé : les chiffres affichés concernent les données précédentes.</p>}
                             {importError && modal !== 'PASTE' && <p role="alert" className="text-rose-700">{importError}</p>}
                         </div>
-                        <div data-testid="global-comparison" className="bg-white border rounded-xl p-4 mb-5"><Comparison before={totals.before} after={totals.after} caption="Tous les collaborateurs · Import → Scénario affiché" /></div>
+                        {isDirection && <div role="tablist" aria-label="Espace Direction" className="flex flex-wrap gap-2 mb-4">
+                            <button role="tab" id="regulation-tab" aria-controls="regulation-panel" aria-selected={activeTab==='REGULATION'} onClick={()=>setActiveTab('REGULATION')} className={`px-4 py-2 border rounded-lg ${activeTab==='REGULATION' ? 'bg-slate-800 text-white' : 'bg-white'}`}>Régulation</button>
+                            <button role="tab" id="economic-tab" aria-controls="economic-panel" aria-selected={activeTab==='ECONOMIC'} onClick={()=>setActiveTab('ECONOMIC')} className={`px-4 py-2 border rounded-lg ${activeTab==='ECONOMIC' ? 'bg-slate-800 text-white' : 'bg-white'}`}>Pilotage économique</button>
+                        </div>}
+                        {activeTab==='REGULATION' ? <section id="regulation-panel" aria-label="Pilotage des heures">
+                        <div data-testid="global-comparison" className="bg-white border rounded-xl p-4 mb-5"><Comparison before={totals.before} after={totals.after} financial={isDirection} caption="Tous les collaborateurs · Import → Scénario affiché" /></div>
                         {viewMode==='7J' && periodDays===14 && <div className="flex gap-2 mb-4" aria-label="Semaine calculée">
                             {[0,1].map(week=><button key={week} aria-pressed={selectedWeek===week} onClick={()=>{setSelectedWeek(week);setPivot(week*7);}} className={`px-4 py-2 border rounded-lg ${selectedWeek===week ? 'bg-indigo-600 text-white' : 'bg-white'}`}>Semaine {week+1}</button>)}
                         </div>}
@@ -409,6 +505,9 @@
                             </div>
                         </div>
 
+                        <label className="block text-sm mb-4">Rechercher un salarié
+                            <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nom ou matricule" className="block w-full md:w-80 border rounded-lg p-2 mt-1" />
+                        </label>
                         <div className="flex flex-wrap gap-2 mb-4">
                             {[{k:'ALL',l:'TOUS'},{k:'OVER48',l:'48 h dépassées'},{k:'HS50',l:'HS 50 %'},{k:'HS25',l:'HS 25 % seules'},{k:'NONE',l:'Sans HS'}].map(f => (
                                 <button key={f.k} aria-pressed={filters.includes(f.k)} onClick={()=>toggleFilter(f.k)} className={`px-4 py-2 rounded-full text-xs border ${filters.includes(f.k) ? 'bg-slate-800 text-white' : 'bg-white text-slate-700'}`}>{f.l} ({ranked.filter(row=>Pilotage.matches(row.stats,f.k)).length})</button>
@@ -418,24 +517,27 @@
                         <div className="space-y-1">
                             {displayAgents.length === 0 && <div className="text-center py-12 text-slate-400 border-2 border-dashed rounded-xl">Aucune donnée</div>}
                             {displayAgents.map(agent => (
-                                <AgentCard key={agent.id} agent={agent} pivot={pivot} viewMode={viewMode} selectedWeek={selectedWeek} config={config} onEdit={handleEdit} />
+                                <AgentCard key={agent.id} agent={agent} pivot={pivot} viewMode={viewMode} selectedWeek={selectedWeek} config={config} financial={isDirection} onEdit={handleEdit} />
                             ))}
                         </div>
+                        </section> : isDirection && <section id="economic-panel"><EconomicPanel agents={agents} viewMode={viewMode} selectedWeek={selectedWeek} config={config} totals={totals} importMeta={importMeta} onShowAgent={agent=>{setSearch(agent.sourceId || agent.name);setFilters(['ALL']);setActiveTab('REGULATION');}} /></section>}
                     </div>
 
                     <div className="max-w-7xl mx-auto px-4 pb-6 text-xs text-slate-500 space-y-1">
-                        <p>Tri : volume hebdomadaire &gt; 48 h, puis HS 50 %, puis HS 25 %. Une HS à 50 % ne démontre pas une perte de marge.</p>
+                        <p>Tri : volume hebdomadaire &gt; 48 h, puis HS 50 %, puis HS 25 %.</p>
                         <p>RÉAL. : import jusqu’au repère ; PRÉV. : import après le repère ; SIM : simulation explicite. Le curseur ne valide aucun réalisé et conserve toutes les SIM.</p>
-                        <p>Coût chargé des HS : rémunération et majorations des HS × 1,42, au taux de 12,79 €/h. Ce montant n’est ni une masse salariale complète ni une marge.</p>
-                        <p>Données et simulations en mémoire uniquement, perdues au rechargement. CSV de consultation du scénario filtré, non réimportable. Heures affichées à la minute ; coûts au centime.</p>
+                        {isDirection && <p>Coût chargé estimé des HS : rémunération et majorations des HS × 1,42, au taux de 12,79 €/h. Estimation économique, ni donnée de paie ni rentabilité nette. Accès démo dans le navigateur, sans sécurité réelle.</p>}
+                        <p>Données et simulations en mémoire uniquement, perdues au rechargement. CSV de consultation du scénario filtré, non réimportable. Heures affichées à la minute{isDirection ? ' ; coûts au centime' : ''}.</p>
                     </div>
-                    {editedAgent && <SimulationDialog key={`${editing.id}-${editing.dayIndex}`} agent={editedAgent} dayIndex={editing.dayIndex} viewMode={viewMode} selectedWeek={selectedWeek} config={config} onApply={handleApply} onClose={()=>setEditing(null)} />}
+                    {editedAgent && <SimulationDialog key={`${editing.id}-${editing.dayIndex}`} agent={editedAgent} dayIndex={editing.dayIndex} viewMode={viewMode} selectedWeek={selectedWeek} config={config} financial={isDirection} onApply={handleApply} onClose={()=>setEditing(null)} />}
+
+                    {modal === 'DIRECTION' && <DirectionDialog provider={access} onSuccess={value=>{setSession(value);setActiveTab('REGULATION');setModal(null);setNotice('Accès Direction de démonstration ouvert · simulations conservées.');}} onClose={()=>setModal(null)} />}
 
                     {modal === 'PASTE' && (
                         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
                             <div role="dialog" aria-modal="true" aria-labelledby="import-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 fade-in max-h-[90vh] overflow-y-auto">
-                                <h3 id="import-title" className="font-bold text-lg mb-2">Importer Données</h3>
-                                <p className="text-xs text-slate-500 mb-4">Collage Excel/CSV structuré ou PDF texte (10 Mio, 25 pages maximum). Import atomique : toute erreur bloque le remplacement des données.</p>
+                                <h3 id="import-title" className="font-bold text-lg mb-2">Actualiser les données</h3>
+                                <p className="text-xs text-slate-500 mb-4">Collage Excel/CSV structuré ou PDF texte (10 Mio, 25 pages maximum). Nouvel import manuel : les données valides remplacent les précédentes et effacent toutes les simulations. Toute erreur conserve les données et SIM en cours. CapsoTime ne valide aucune heure réelle. Un import limité à 7 jours active le calcul 7 jours ; le calcul 14 jours exige les deux semaines.</p>
 
                                 <div className="mb-4">
                                     <label className="block w-full border-2 border-dashed border-slate-300 rounded-xl p-4 text-center cursor-pointer hover:bg-slate-50 hover:border-indigo-400 transition group">

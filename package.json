@@ -4,9 +4,10 @@
   "private": true,
   "description": "Prototype local fiabilisé ; aucune dépendance à installer pour le noyau et ses tests.",
   "scripts": {
-    "test": "node --test tests/core.test.cjs tests/pilotage.test.cjs",
+    "test": "node --test tests/core.test.cjs tests/pilotage.test.cjs tests/access.test.cjs",
     "test:vendor": "node scripts/verify-vendor.cjs",
-    "test:browser": "node tests/browser.cjs"
+    "test:browser": "node tests/browser.cjs",
+    "test:prototype": "node tests/standalone.cjs"
   },
   "engines": {"node": ">=20"}
 }

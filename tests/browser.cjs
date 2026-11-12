@@ -40,7 +40,7 @@ let browser;
  };
  const card=name=>page.getByTestId('agent-card').filter({has:page.getByRole('heading',{name,exact:true})});
  const openImport=async(text,days=14)=>{
-  await page.getByTitle('Importer',{exact:true}).click();
+  await page.getByRole('button',{name:'Actualiser les données',exact:true}).click();
   await page.getByLabel('Durée de la période importée').selectOption(String(days));
   await page.getByLabel('Données à importer').fill(text);
  };
@@ -51,8 +51,21 @@ let browser;
   const identity=page.getByLabel(/Je confirme que chaque nom/);if(await identity.count())await identity.check();
   await page.getByRole('button',{name:'Valider',exact:true}).click();
   await page.getByRole('dialog').waitFor({state:'hidden'});await page.getByRole('button',{name:/^TOUS \(/}).click();
+  await page.getByRole('button',{name:days===14?'14 JOURS':'7 JOURS',exact:true}).click();
  };
 
+ const enterDirection=async()=>{
+  if(await page.getByRole('button',{name:'Quitter Direction',exact:true}).count())return;
+  await page.getByRole('button',{name:'Direction',exact:true}).click();
+  await page.getByLabel('Code d’accès démo',{exact:true}).fill('CAPSO-DEMO');
+  await page.getByRole('button',{name:'Entrer en Direction',exact:true}).click();
+  await page.getByRole('dialog').waitFor({state:'hidden'});
+ };
+ const assertNoFinance=async()=>{
+  assert.doesNotMatch(await page.locator('body').innerText(),/€|Coût chargé|Coût HS|Coût import|Coût scénario/);
+  assert.equal(await page.getByRole('tab',{name:'Pilotage économique',exact:true}).count(),0);
+  assert.equal(await page.getByTestId('economic-view').count(),0);
+ };
  const edit=async(name,index,value)=>{
   await card(name).locator(`button[data-day-index="${index}"]`).click();
   await page.getByLabel('Durée simulée',{exact:true}).fill(value);
@@ -68,6 +81,20 @@ let browser;
   assert.match(await globalText(),/Avant/);assert.match(await globalText(),/Après/);
   result.runtime.react=await page.evaluate(()=>React.version);result.runtime.babel=await page.evaluate(()=>Babel.version);
   await page.screenshot({path:path.join(output,'desktop.png'),fullPage:true});
+ });
+ await check('Régulation par défaut : aucun montant financier ni onglet économique',async()=>{
+  await assertNoFinance();assert.equal(await page.getByRole('button',{name:'Reset simulations',exact:true}).isDisabled(),true);
+  await page.getByRole('button',{name:'Direction',exact:true}).click();
+  assert.match(await page.getByRole('dialog').textContent(),/n’est pas une sécurité réelle/);
+  await page.getByLabel('Code d’accès démo',{exact:true}).fill('incorrect');await page.getByRole('button',{name:'Entrer en Direction',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Code de démonstration incorrect'}).waitFor();
+  await page.getByRole('button',{name:'Annuler',exact:true}).click();await assertNoFinance();
+ });
+ await check('entrée Direction : même interface, indicateurs et onglet supplémentaires',async()=>{
+  const names=await page.locator('.space-y-1 h3').allTextContents();await enterDirection();
+  assert.deepEqual(await page.locator('.space-y-1 h3').allTextContents(),names);
+  assert.equal(await page.getByRole('tab',{name:'Pilotage économique',exact:true}).count(),1);
+  assert.match(await globalText(),/Coût chargé estimé/);
  });
  await check('49/0 auparavant vert : visible dans les deux filtres, placé avant 84h sans HS50',async()=>{
   await importText(source(row('A','Risque',[10,10,10,10,9]),row('B','Volume',[9,9,9,9,8,0,0,8,8,8,8,8])));
@@ -196,6 +223,114 @@ let browser;
   await page.reload({waitUntil:'networkidle'});await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
   assert.ok(await page.getByTestId('agent-card').first().locator('button[data-day-index]').first().evaluate(el=>el.clientWidth>=40));
   await page.screenshot({path:path.join(output,'mobile.png'),fullPage:true});assert.deepEqual(result.externalRequests,[]);assert.deepEqual(result.pageErrors,[]);
+ });
+
+ await page.setViewportSize({width:1440,height:1100});await page.reload({waitUntil:'networkidle'});
+ await check('8h → 6h : modification individuelle, référence réalisée et autre salarié conservés',async()=>{
+  await importText(source(row('A','Alpha',[8,8,8,8,8]),row('B','Bravo',[9,9,9,9,9])));
+  await page.getByRole('button',{name:'7 JOURS',exact:true}).click();
+  const sourceCell=card('Alpha').locator('button[data-day-index="0"]');assert.equal(await sourceCell.isDisabled(),true);
+  assert.match(await sourceCell.textContent(),/RÉAL.8h00/);
+  await card('Alpha').locator('button[data-day-index="1"]').click();
+  assert.match(await page.getByRole('dialog').textContent(),/40h00/);await page.getByLabel('Durée simulée',{exact:true}).fill('6');
+  assert.match(await page.getByRole('dialog').textContent(),/38h00/);assert.doesNotMatch(await page.getByRole('dialog').textContent(),/€/);
+  await page.getByRole('button',{name:'Appliquer la simulation',exact:true}).click();
+  assert.match(await card('Alpha').textContent(),/SIM6h00/);assert.match(await card('Alpha').textContent(),/Import 40h00 → Scénario 38h00/);
+  assert.match(await card('Alpha').locator('button[data-day-index="1"]').getAttribute('title'),/Import initial : 8h00/);
+  assert.match(await sourceCell.textContent(),/RÉAL.8h00/);assert.equal(await sourceCell.isDisabled(),true);
+  assert.match(await card('Bravo').textContent(),/45h00/);assert.equal(await card('Bravo').locator('[data-status="SIMULATED"]').count(),0);
+  await assertNoFinance();
+ });
+ await check('plusieurs journées et salariés : aller-retour par recherche sans perte des SIM',async()=>{
+  await edit('Alpha',2,'7');await page.getByLabel('Rechercher un salarié',{exact:true}).fill('Bravo');
+  await edit('Bravo',2,'10');assert.match(await card('Bravo').textContent(),/46h00/);
+  await page.getByLabel('Rechercher un salarié',{exact:true}).fill('Alpha');
+  assert.match(await card('Alpha').textContent(),/SIM6h00/);assert.match(await card('Alpha').textContent(),/SIM7h00/);assert.match(await card('Alpha').textContent(),/37h00/);
+  await page.getByRole('slider').fill('13');assert.equal(await card('Alpha').locator('[data-status="SIMULATED"]').count(),0);
+  await page.getByRole('button',{name:'14 JOURS',exact:true}).click();assert.equal(await card('Alpha').locator('[data-status="SIMULATED"]').count(),2);
+  await page.getByRole('button',{name:'7 JOURS',exact:true}).click();await page.getByRole('button',{name:'Semaine 1',exact:true}).click();
+  assert.match(await page.getByTestId('simulation-count').textContent(),/3 journée/);await assertNoFinance();
+ });
+ await check('Direction : effets économiques des mêmes SIM et consolidation complète malgré recherche',async()=>{
+  await enterDirection();assert.match(await card('Alpha').textContent(),/SIM6h00/);assert.match(await card('Alpha').textContent(),/45,40/);
+  await page.getByRole('tab',{name:'Pilotage économique',exact:true}).click();
+  assert.equal(await page.getByTestId('economic-details').locator('tbody tr').count(),2);
+  assert.match(await page.getByTestId('economic-comparison').textContent(),/85h00/);assert.match(await page.getByTestId('economic-comparison').textContent(),/83h00/);
+  assert.match(await page.getByTestId('economic-comparison').textContent(),/349,61/);assert.match(await page.getByTestId('economic-comparison').textContent(),/308,75/);assert.match(await page.getByTestId('economic-comparison').textContent(),/40,86/);
+  const economicDownload=page.waitForEvent('download');await page.getByTitle('Exporter tous les collaborateurs du scénario courant en CSV de consultation',{exact:true}).click();
+  const economicCSV=await economicDownload;await economicCSV.saveAs(path.join(output,'direction-scenario.csv'));
+  const economicText=fs.readFileSync(path.join(output,'direction-scenario.csv'),'utf8');assert.match(economicText,/Alpha;8;6;7;8;8;0;0;37/);assert.match(economicText,/Bravo;9;9;10;9;9;0;0;46/);
+  await page.screenshot({path:path.join(output,'direction-economique.png'),fullPage:true});
+  await page.getByTestId('economic-details').getByRole('button',{name:/Bravo/}).click();assert.match(await card('Bravo').textContent(),/SIM10h00/);
+  await page.getByRole('button',{name:'Quitter Direction',exact:true}).click();await assertNoFinance();assert.match(await card('Bravo').textContent(),/SIM10h00/);
+ });
+ await check('Reset général en un clic : annule aussi les SIM hors du filtre sans effacer les imports',async()=>{
+  await page.getByLabel('Rechercher un salarié',{exact:true}).fill('Alpha');await page.getByRole('button',{name:'Reset simulations',exact:true}).click();
+  assert.equal(await card('Alpha').locator('[data-status="SIMULATED"]').count(),0);assert.match(await card('Alpha').textContent(),/40h00/);
+  await page.getByLabel('Rechercher un salarié',{exact:true}).fill('Bravo');assert.equal(await card('Bravo').locator('[data-status="SIMULATED"]').count(),0);assert.match(await card('Bravo').textContent(),/45h00/);
+  assert.equal(await page.getByRole('button',{name:'Reset simulations',exact:true}).isDisabled(),true);assert.match(await page.getByTestId('simulation-count').textContent(),/0 journée/);
+  await page.getByLabel('Rechercher un salarié',{exact:true}).fill('');
+ });
+ await check('actualisation invalide : conserve SIM, valeurs source, régime et horodatage',async()=>{
+  await edit('Alpha',1,'6');const previousTime=await page.getByTestId('last-update').locator('time').getAttribute('datetime');
+  await openImport(source(row('A','Alpha',['invalide'])));assert.equal(await page.getByRole('button',{name:'Valider',exact:true}).isDisabled(),true);
+  await page.getByRole('button',{name:'Annuler',exact:true}).click();assert.match(await card('Alpha').textContent(),/SIM6h00/);
+  assert.equal(await page.getByTestId('last-update').locator('time').getAttribute('datetime'),previousTime);assert.match(await card('Alpha').textContent(),/Calcul 7 jours/);
+ });
+ await check('actualisation valide : remplace, efface les SIM, conserve le régime et recalcule',async()=>{
+  const previousTime=await page.getByTestId('last-update').locator('time').getAttribute('datetime');
+  await openImport(source(row('A','Alpha',[9,8,8,8,8,0,0,9,9,9,9,9]),row('B','Bravo',[8,8,8,8,8])));
+  await page.getByRole('button',{name:'Valider',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
+  assert.equal(await page.locator('[data-status="SIMULATED"]').count(),0);assert.match(await card('Alpha').textContent(),/41h00/);assert.match(await card('Alpha').textContent(),/Calcul 7 jours/);
+  assert.match(await card('Alpha').locator('button[data-day-index="0"]').textContent(),/RÉAL.9h00/);assert.equal(await card('Alpha').locator('button[data-day-index="0"]').isDisabled(),true);
+  assert.notEqual(await page.getByTestId('last-update').locator('time').getAttribute('datetime'),previousTime);
+  assert.match(await page.getByRole('status').textContent(),/simulations précédentes ont été effacées/);await assertNoFinance();
+ });
+ await check('Direction 7J S2 et 14J : tableaux économiques et alertes cohérents avec le même régime',async()=>{
+  await enterDirection();await page.getByRole('button',{name:'Semaine 2',exact:true}).click();
+  assert.match(await card('Alpha').textContent(),/45h00/);await page.getByRole('tab',{name:'Pilotage économique',exact:true}).click();
+  assert.match(await page.getByTestId('economic-comparison').textContent(),/236,10/);
+  await page.getByRole('button',{name:'14 JOURS',exact:true}).click();
+  assert.match(await page.getByTestId('economic-comparison').textContent(),/126h00/);assert.match(await page.getByTestId('economic-comparison').textContent(),/186,16/);
+  await page.getByRole('tab',{name:'Régulation',exact:true}).click();assert.match(await card('Alpha').textContent(),/HS 50 % : 1h00/);
+ });
+ await check('Reset depuis l’onglet économique : consolidation recalculée immédiatement',async()=>{
+  await page.getByRole('slider').fill('0');await edit('Alpha',5,'2');await page.getByRole('tab',{name:'Pilotage économique',exact:true}).click();
+  assert.match(await page.getByTestId('economic-comparison').textContent(),/240,64/);
+  await page.getByRole('button',{name:'Reset simulations',exact:true}).click();
+  assert.match(await page.getByTestId('economic-comparison').textContent(),/186,16/);assert.doesNotMatch(await page.getByTestId('economic-comparison').textContent(),/240,64/);
+  assert.match(await page.getByTestId('simulation-count').textContent(),/0 journée/);await page.getByRole('tab',{name:'Régulation',exact:true}).click();
+ });
+ await check('aucun stockage persistant, session et simulations absentes après rechargement',async()=>{
+  await page.getByRole('slider').fill('0');await edit('Alpha',5,'2');
+  const storage=await page.evaluate(async()=>({local:localStorage.length,session:sessionStorage.length,databases:(await indexedDB.databases()).length,caches:(await caches.keys()).length,workers:(await navigator.serviceWorker.getRegistrations()).length}));
+  assert.deepEqual(storage,{local:0,session:0,databases:0,caches:0,workers:0});assert.deepEqual(await context.cookies(),[]);
+  await page.reload({waitUntil:'networkidle'});await assertNoFinance();assert.equal(await page.getByRole('heading',{name:'Alpha',exact:true}).count(),0);
+  assert.equal(await page.locator('[data-status="SIMULATED"]').count(),0);assert.match(await page.getByTestId('last-update').textContent(),/aucun import ERP/);
+  await page.screenshot({path:path.join(output,'regulation.png'),fullPage:true});
+ });
+ await check('Direction mobile : même application, tableau économique défilant et retour Régulation',async()=>{
+  await page.setViewportSize({width:390,height:844});await enterDirection();await page.getByRole('tab',{name:'Pilotage économique',exact:true}).click();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+  assert.ok(await page.getByTestId('economic-details').evaluate(el=>el.scrollWidth>el.parentElement.clientWidth));
+  await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:path.join(output,'direction-mobile.png'),fullPage:true});
+  await page.getByRole('button',{name:'Quitter Direction',exact:true}).click();await assertNoFinance();
+  assert.deepEqual(result.externalRequests,[]);assert.deepEqual(result.pageErrors,[]);
+ });
+ await check('PC clavier : ouvrir, saisir et appliquer avec Entrée, annuler avec Échap, puis accéder à Direction',async()=>{
+  await page.setViewportSize({width:1440,height:1100});await page.reload({waitUntil:'networkidle'});
+  await page.getByRole('button',{name:'7 JOURS',exact:true}).click();await page.getByRole('button',{name:'Semaine 2',exact:true}).click();
+  const cell=card('Dupont Marie').locator('button[data-day-index="8"]');await cell.focus();await page.keyboard.press('Enter');
+  assert.equal(await page.getByLabel('Durée simulée',{exact:true}).evaluate(el=>el===document.activeElement),true);
+  await page.keyboard.press('ControlOrMeta+A');await page.keyboard.type('6');await page.keyboard.press('Enter');
+  await page.getByRole('dialog').waitFor({state:'hidden'});assert.match(await cell.textContent(),/SIM6h00/);assert.equal(await cell.evaluate(el=>el===document.activeElement),true);
+  const other=card('Dupont Marie').locator('button[data-day-index="9"]');await other.focus();await page.keyboard.press('Enter');await page.keyboard.press('Escape');
+  assert.equal(await other.getAttribute('data-status'),'PLANNED');assert.equal(await other.evaluate(el=>el===document.activeElement),true);
+  await page.getByRole('button',{name:'Direction',exact:true}).focus();await page.keyboard.press('Enter');await page.keyboard.type('CAPSO-DEMO');await page.keyboard.press('Enter');
+  await page.getByRole('dialog').waitFor({state:'hidden'});assert.match(await cell.textContent(),/SIM6h00/);
+  await page.getByRole('tab',{name:'Pilotage économique',exact:true}).focus();await page.keyboard.press('Enter');assert.equal(await page.getByTestId('economic-view').count(),1);
+  await page.getByRole('button',{name:'Quitter Direction',exact:true}).focus();await page.keyboard.press('Enter');await assertNoFinance();
+  assert.deepEqual(result.externalRequests,[]);assert.deepEqual(result.pageErrors,[]);
  });
  result.status='passed';console.log(result.checks.length+' contrôles navigateur réussis.');
 })().catch(error=>{result.status='failed';result.failure=String(error);console.error(error);process.exitCode=1;}).finally(async()=>{
