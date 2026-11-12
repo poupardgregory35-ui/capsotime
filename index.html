@@ -6,19 +6,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CapsoTime</title>
 
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
-        rel="stylesheet">
-
-    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-
-    <!-- PDF.js library for PDF parsing in standalone mode -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
+    <script src="vendor/tailwind-3.4.17.js"></script>
+    <script src="vendor/react-18.3.1/react.production.min.js"></script>
+    <script src="vendor/react-dom-18.3.1/react-dom.production.min.js"></script>
+    <script src="vendor/standalone-8.1.2/babel.min.js"></script>
+    <script src="lib/core.js"></script>
+    <script src="lib/pdf-import.js"></script>
 
     <style>
+        @font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900;
+            font-display: swap; src: url('vendor/inter-latin.woff2') format('woff2'); }
+
         body {
             font-family: 'Inter', sans-serif;
             background-color: #f1f5f9;
@@ -102,16 +100,10 @@
     <script type="text/babel">
         const { useState, useMemo, useEffect } = React;
 
-        const DEFAULT_CONFIG = {
-            RATE: 12.79,
-            CHARGES: 1.42,
-            LIMITS_7J: { ORANGE: 39, RED: 43 },
-            LIMITS_14J: { ORANGE: 78, RED: 85 }
-        };
-
-        const LABELS_7J = ['LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM', 'DIM'];
-        const LABELS_14J = ['L1', 'M1', 'M1', 'J1', 'V1', 'S1', 'D1', 'L2', 'M2', 'M2', 'J2', 'V2', 'S2', 'D2'];
-
+        const { DEFAULT_CONFIG, LABELS_7J, LABELS_14J } = CapsoCore;
+        const Utils = CapsoCore;
+        // Matricules et durées complets obligatoires. Décision curseur encore en attente.
+        const PRODUCT_DECISIONS = { preserveSimulations: false };
         const MOCK_DATA = [
             { id: 1, name: "Dupont Marie", schedule: [8, 8, 8, 8, 3, 0, 0, 8, 8, 8, 8, 3, 0, 0] },
             { id: 2, name: "Martin Jean", schedule: [10, 10, 10, 5, 0, 0, 0, 10, 10, 10, 10, 0, 0, 0] },
@@ -119,135 +111,6 @@
             { id: 4, name: "Petit Thomas", schedule: [12, 12, 12, 12, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
             { id: 5, name: "Dubois Lucas", schedule: [9, 9, 9, 9, 9, 0, 0, 9, 9, 9, 9, 9, 0, 0] }
         ].map(a => ({ ...a, tactical: [...a.schedule] }));
-
-        // --- MOTEUR (V6.0 - Seuils CCN 51 : 78h/85h pour 14J, 39h/43h pour 7J) ---
-        const Utils = {
-            fmtHours: (dec) => {
-                const h = Math.floor(dec);
-                const m = Math.round((dec - h) * 60);
-                return `${h}h${m.toString().padStart(2, '0')}`;
-            },
-
-            calcWeekCost: (hours, config) => {
-                let h25 = 0, h50 = 0;
-                if (hours > 35) {
-                    if (hours > 43) { h25 = 8; h50 = hours - 43; }
-                    else { h25 = hours - 35; }
-                }
-                return { h25, h50, cost: ((h25 * 1.25) + (h50 * 1.50)) * config.RATE * config.CHARGES };
-            },
-
-            analyze: (schedule, viewMode, config) => {
-                const limits = viewMode === '7J' ? config.LIMITS_7J : config.LIMITS_14J;
-                const checkStatus = (h) => {
-                    if (h > limits.RED) return 'RED';
-                    if (h >= limits.ORANGE) return 'ORANGE';
-                    return 'GREEN';
-                };
-
-                let cost = 0, h25 = 0, h50 = 0, total = 0, status = 'GREEN';
-
-                if (viewMode === '7J') {
-                    total = schedule.slice(0, 7).reduce((a, b) => a + b, 0);
-                    const res = Utils.calcWeekCost(total, config);
-                    cost = res.cost; h25 = res.h25; h50 = res.h50;
-                    status = checkStatus(total);
-                } else {
-                    const w1 = schedule.slice(0, 7).reduce((a, b) => a + b, 0);
-                    const w2 = schedule.slice(7, 14).reduce((a, b) => a + b, 0);
-                    total = w1 + w2;
-
-                    const lissageOK = w1 <= 48 && w2 <= 48; // Règle stricte
-
-                    if (lissageOK) {
-                        if (total > 78) {
-                            const hs = total - 78;
-                            h25 = Math.min(hs, 7);
-                            h50 = Math.max(0, hs - 7);
-                            cost = ((h25 * 1.25) + (h50 * 1.50)) * config.RATE * config.CHARGES;
-                        }
-                    } else {
-                        const c1 = Utils.calcWeekCost(w1, config);
-                        const c2 = Utils.calcWeekCost(w2, config);
-                        cost = c1.cost + c2.cost;
-                        h25 = c1.h25 + c2.h25;
-                        h50 = c1.h50 + c2.h50;
-                    }
-                    status = checkStatus(total);
-                }
-                return { total, cost, h25, h50, status };
-            },
-
-            parseCSV: (text) => {
-                const lines = text.split(/\r?\n/).filter(l => l.trim());
-                if (!lines.length) return [];
-
-                // DÉTECTION : Cherche un format date "JJ/MM/AAAA" pour identifier le mode "Liste Excel"
-                const isListFormat = lines.some(l => /\d{2}\/\d{2}\/\d{4}/.test(l));
-
-                if (isListFormat) {
-                    // --- NOUVEAU PARSEUR (Liste Verticale) ---
-                    const entryMap = new Map(); // Key: Nom, Value: Array(14)
-                    let minTime = Infinity;
-                    const rawEntries = [];
-
-                    // 1. Extraction des données brutes
-                    lines.forEach(line => {
-                        // Regex : (Nom Prénom) (Espace/Tab) (JJ/MM/AAAA) (Espace/Tab) (HH:MM)
-                        const match = line.match(/^(.+?)\s+(\d{2}\/\d{2}\/\d{4})\s+(\d{2}:\d{2})/);
-                        if (match) {
-                            const name = match[1].trim().replace(/\t/g, ' ');
-                            const dateStr = match[2];
-                            const timeStr = match[3];
-
-                            // Conversion Date
-                            const [dd, mm, yyyy] = dateStr.split('/').map(Number);
-                            const dateObj = new Date(yyyy, mm - 1, dd);
-                            const time = dateObj.getTime();
-                            if (time < minTime) minTime = time;
-
-                            // Conversion Heure (HH:MM -> Décimal)
-                            const [h, m] = timeStr.split(':').map(Number);
-                            const decimal = h + (m / 60);
-
-                            rawEntries.push({ name, time, decimal });
-                        }
-                    });
-
-                    if (minTime === Infinity) return [];
-
-                    // 2. Agrégation par agent et mapping sur 14 jours
-                    rawEntries.forEach(e => {
-                        if (!entryMap.has(e.name)) {
-                            entryMap.set(e.name, Array(14).fill(0));
-                        }
-                        // Calcul de l'index jour (0 à 13) par rapport à la date min trouvée
-                        const dayDiff = Math.floor((e.time - minTime) / (1000 * 60 * 60 * 24));
-
-                        if (dayDiff >= 0 && dayDiff < 14) {
-                            const arr = entryMap.get(e.name);
-                            arr[dayDiff] += e.decimal; // Somme si plusieurs pointages/jour
-                        }
-                    });
-
-                    // 3. Transformation finale
-                    return Array.from(entryMap.entries()).map(([name, schedule], idx) => ({
-                        id: `imp-list-${idx}`, name, schedule, tactical: [...schedule]
-                    }));
-
-                } else {
-                    // --- ANCIEN PARSEUR (Ligne par agent) ---
-                    return lines.map((line, idx) => {
-                        let p = line.split(/[\t;,]/).map(s => s.trim()).filter(s => s !== "");
-                        if (p.length < 8) return null;
-                        const name = p[0];
-                        const s = p.slice(1).map(v => parseFloat(v.replace(',', '.')) || 0);
-                        const full = Array(14).fill(0).map((_, i) => s[i] || 0);
-                        return { id: `imp-${idx}`, name, schedule: full, tactical: [...full] };
-                    }).filter(x => x);
-                }
-            }
-        };
 
         const Icons = {
             Upload: () => <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>,
@@ -260,7 +123,7 @@
 
         const AgentCard = ({ agent, pivot, viewMode, config, onEdit }) => {
             const days = viewMode === '7J' ? 7 : 14;
-            const final = agent.schedule.map((v, i) => i <= pivot ? v : agent.tactical[i]);
+            const final = Utils.scenarioSchedule(agent, pivot, PRODUCT_DECISIONS.preserveSimulations);
             const stats = Utils.analyze(final, viewMode, config);
 
             // --- LOGIQUE RADAR LMM (J0 + J1 + J2) ---
@@ -294,13 +157,13 @@
                                 {showRadar ? (
                                     <span
                                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-black ${radarColor}`}
-                                        title={`Cumul LMM : ${Utils.fmtHours(cumulLMM)}`}
+                                        title={`Radar importé LMM, hors simulation : ${Utils.fmtHours(cumulLMM)}`}
                                     >
-                                        {radarLabel} {Utils.fmtHours(cumulLMM)}
+                                        {radarLabel} Import LMM {Utils.fmtHours(cumulLMM)}
                                     </span>
                                 ) : (
                                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-black bg-slate-100 text-slate-400" title="Radar inactif au délà du Mercredi">
-                                        LMM figé
+                                        Radar importé figé
                                     </span>
                                 )}
                             </div>
@@ -310,15 +173,20 @@
                         {Array.from({ length: days }).map((_, idx) => {
                             const val = final[idx];
                             const isPast = idx <= pivot;
+                            const hasSimulation = agent.tactical[idx] !== agent.schedule[idx];
+                            const isSimulated = hasSimulation && (PRODUCT_DECISIONS.preserveSimulations || !isPast);
                             let cellClass = "h-10 rounded-md flex flex-col items-center justify-center font-bold text-xs transition-all ";
 
-                            if (isPast) cellClass += val === 0 ? "bg-slate-100 text-slate-300" : "bg-slate-800 text-white shadow-sm";
+                            if (isPast && !isSimulated) cellClass += val === 0 ? "bg-slate-100 text-slate-300" : "bg-slate-800 text-white shadow-sm";
                             else cellClass += val === 0 ? "bg-white border border-dashed border-slate-300 text-slate-300 hover:border-slate-400 cursor-pointer" : "bg-indigo-50 text-indigo-600 border border-indigo-200 hover:bg-indigo-100 hover:scale-105 cursor-pointer";
 
                             return (
-                                <div key={idx} onClick={() => !isPast && onEdit(agent.id, idx)} className={cellClass} title={`${isPast ? "Figé" : "Modifier"} - ${Utils.fmtHours(val)}`}>
+                                <button type="button" key={idx} onClick={() => !isPast && onEdit(agent.id, idx)} disabled={isPast} className={cellClass}
+                                        aria-label={`${agent.name}, jour ${idx + 1}, ${Utils.fmtHours(val)}${isSimulated ? ', simulation' : ''}`}
+                                        title={`${isSimulated ? 'Simulation conservée' : isPast ? 'Import considéré réalisé' : 'Prévision issue de l’import, modifiable'} - ${Utils.fmtHours(val)}`}>
+                                    {isSimulated && <span className="text-[8px]">SIM</span>}
                                     <span>{val === 0 ? '-' : Utils.fmtHours(val)}</span>
-                                </div>
+                                </button>
                             );
                         })}
                     </div>
@@ -334,7 +202,7 @@
         };
 
         const App = () => {
-            const [config, setConfig] = useState(DEFAULT_CONFIG);
+            const [config] = useState(DEFAULT_CONFIG);
             const [agents, setAgents] = useState(MOCK_DATA);
             const [viewMode, setViewMode] = useState('14J');
             const [pivot, setPivot] = useState(4);
@@ -359,6 +227,23 @@
             };
             const [modal, setModal] = useState(null);
             const [pasteText, setPasteText] = useState("");
+            const [importDays, setImportDays] = useState(14);
+            const [confirmPeriod, setConfirmPeriod] = useState(false);
+            const [importMeta, setImportMeta] = useState(null);
+            const [importError, setImportError] = useState('');
+            const [pdfBusy, setPdfBusy] = useState(false);
+            const [lastImportRefused, setLastImportRefused] = useState(false);
+            const importReport = useMemo(() => Utils.parseImport(pasteText, {
+                periodDays:importDays, confirmPeriod
+            }), [pasteText, importDays, confirmPeriod]);
+            const openImport = () => {
+                setImportDays(viewMode === '7J' ? 7 : 14); setConfirmPeriod(false);
+                setImportError(''); setModal('PASTE');
+            };
+            const updatePaste = (text) => {
+                setPasteText(text); setConfirmPeriod(false); setImportError('');
+            };
+
 
             useEffect(() => { if (viewMode === '7J' && pivot > 6) setPivot(6); }, [viewMode]);
 
@@ -375,86 +260,49 @@
             };
 
             const handleImport = () => {
-                const d = Utils.parseCSV(pasteText);
-                if (d.length) { setAgents(d); setModal(null); setPasteText(""); }
-                else alert("Erreur format ou données vides");
+                if (!importReport.canImport || importError) {
+                    setLastImportRefused(true);
+                    setImportError('Import refusé : aucune donnée ni aucun calcul existant n’a été remplacé.');
+                    return;
+                }
+                setAgents(importReport.agents);
+                setImportMeta({periodDays:importReport.periodDays, periodStart:importReport.periodStart,
+                    missingCount:importReport.missingCount, format:importReport.format});
+                setViewMode(importReport.periodDays === 7 ? '7J' : '14J');
+                setLastImportRefused(false); setModal(null); setPasteText(''); setImportError('');
             };
 
             const handleFileUpload = async (e) => {
-                const file = e.target.files[0];
+                const input = e.target;
+                const file = input.files[0];
                 if (!file) return;
-
+                setPdfBusy(true); setImportError('');
                 try {
-                    const arrayBuffer = await file.arrayBuffer();
-                    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-                    let fullText = "";
-
-                    for (let i = 1; i <= pdf.numPages; i++) {
-                        const page = await pdf.getPage(i);
-                        const content = await page.getTextContent();
-
-                        // Combiner les morceaux de texte par ligne (même coordonnée Y approx)
-                        const items = content.items.sort((a, b) => {
-                            if (Math.abs(b.transform[5] - a.transform[5]) > 5) {
-                                return b.transform[5] - a.transform[5]; // Y descendant (haut en bas)
-                            }
-                            return a.transform[4] - b.transform[4]; // X ascendant (gauche à droite)
-                        });
-
-                        let lastY = null;
-                        let line = "";
-                        items.forEach(item => {
-                            if (lastY !== null && Math.abs(item.transform[5] - lastY) > 5) {
-                                fullText += line + "\n";
-                                line = "";
-                            }
-                            line += item.str + " ";
-                            lastY = item.transform[5];
-                        });
-                        fullText += line + "\n";
-                    }
-
-                    // On injecte le texte du PDF dans la zone de collage
-                    setPasteText(prev => prev + (prev ? "\n" : "") + fullText);
-                } catch (err) {
-                    console.error("Erreur PDF:", err);
-                    alert("Erreur lors de la lecture du fichier PDF.");
-                }
-
-                // Reset input to allow re-upload
-                e.target.value = null;
+                    const text = await CapsoPDF.extract(file);
+                    updatePaste(pasteText + (pasteText ? '\n' : '') + text);
+                } catch (error) {
+                    setLastImportRefused(true);
+                    setImportError('Lecture PDF refusée : ' + error.message + ' Les données précédentes sont conservées.');
+                } finally { setPdfBusy(false); input.value = ''; }
             };
 
             const handleExport = () => {
-                if (!displayAgents.length) {
-                    alert("Aucune donnée à exporter.");
-                    return;
-                }
-                const currentLabels = viewMode === '7J' ? LABELS_7J : LABELS_14J;
-                const header = ["Nom", ...currentLabels, "Total"].join(";");
-                const rows = displayAgents.map(a => {
-                    const final = a.schedule.map((v, i) => i <= pivot ? v : a.tactical[i]);
-                    const stats = Utils.analyze(final, viewMode, config);
-                    const days = final.slice(0, viewMode === '7J' ? 7 : 14).map(h => h === 0 ? "0" : h.toString().replace('.', ','));
-                    const totalHours = stats.total.toString().replace('.', ',');
-                    return `${a.name};${days.join(";")};${totalHours}`;
-                });
-
-                const csv = [header, ...rows].join("\n");
-                const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' }); // \uFEFF for Excel UTF-8 support
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement("a");
-                link.setAttribute("href", url);
-                link.setAttribute("download", `CapsoTime_Export_${viewMode}.csv`);
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
+                if (!displayAgents.length) { setImportError('Aucune donnée à exporter.'); return; }
+                try {
+                    const schedules = displayAgents.map(agent => Utils.scenarioSchedule(agent, pivot, PRODUCT_DECISIONS.preserveSimulations));
+                    const csv = Utils.exportCSV(displayAgents, viewMode, config, schedules);
+                    const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
+                    const link = document.createElement('a');
+                    link.href = url; link.download = `CapsoTime_Consultation_${viewMode}.csv`;
+                    document.body.appendChild(link); link.click(); link.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                } catch (error) { setImportError(error.message); }
             };
 
             const globalStats = useMemo(() => {
                 let h25 = 0, h50 = 0, cost = 0, hours = 0;
                 agents.forEach(a => {
-                    const f = a.schedule.map((v, i) => i <= pivot ? v : a.tactical[i]);
+                    const f = Utils.scenarioSchedule(a, pivot, PRODUCT_DECISIONS.preserveSimulations);
                     const r = Utils.analyze(f, viewMode, config);
                     h25 += r.h25; h50 += r.h50; cost += r.cost; hours += r.total;
                 });
@@ -464,11 +312,11 @@
             const displayAgents = agents
                 .filter(a => {
                     if (filters.includes('ALL')) return true;
-                    const f = a.schedule.map((v, i) => i <= pivot ? v : a.tactical[i]);
+                    const f = Utils.scenarioSchedule(a, pivot, PRODUCT_DECISIONS.preserveSimulations);
                     return filters.includes(Utils.analyze(f, viewMode, config).status);
                 })
                 .sort((a, b) => {
-                    const getTot = (ag) => ag.schedule.slice(0, viewMode === '7J' ? 7 : 14).reduce((s, h) => s + h, 0);
+                    const getTot = (ag) => Utils.scenarioSchedule(ag, pivot, PRODUCT_DECISIONS.preserveSimulations).slice(0, viewMode === '7J' ? 7 : 14).reduce((s, h) => s + h, 0);
                     return getTot(b) - getTot(a);
                 });
 
@@ -481,13 +329,13 @@
 
                             <div className="bg-slate-100 p-1 rounded-lg flex font-bold text-[10px] shadow-inner border border-slate-200">
                                 <button onClick={() => setViewMode('7J')} className={`px-3 py-1.5 rounded-md transition-all ${viewMode === '7J' ? 'bg-white shadow text-indigo-600' : 'text-slate-400 hover:text-slate-600'}`}>7 JOURS</button>
-                                <button onClick={() => setViewMode('14J')} className={`px-3 py-1.5 rounded-md transition-all ${viewMode === '14J' ? 'bg-white shadow text-indigo-600' : 'text-slate-400 hover:text-slate-600'}`}>14 JOURS</button>
+                                <button disabled={importMeta?.periodDays === 7} title={importMeta?.periodDays === 7 ? 'Importer une période de 14 jours pour activer cette vue' : ''} onClick={() => setViewMode('14J')} className={`px-3 py-1.5 rounded-md transition-all ${viewMode === '14J' ? 'bg-white shadow text-indigo-600' : 'text-slate-400 hover:text-slate-600'}`}>14 JOURS</button>
                             </div>
 
                             <div className="flex gap-2">
-                                <button onClick={() => setModal('PASTE')} className="p-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition" title="Importer"><Icons.Upload /></button>
-                                <button onClick={handleExport} className="p-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 transition" title="Exporter en CSV"><Icons.Download /></button>
-                                <button onClick={() => setAgents([])} className="p-2 bg-white border border-rose-200 text-rose-500 rounded-lg hover:bg-rose-50 transition" title="Tout effacer"><Icons.Trash /></button>
+                                <button onClick={openImport} className="p-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition" title="Importer"><Icons.Upload /></button>
+                                <button onClick={handleExport} className="p-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 transition" title="Exporter le scénario filtré en CSV de consultation"><Icons.Download /></button>
+                                <button onClick={() => { setAgents([]); setImportMeta(null); }} className="p-2 bg-white border border-rose-200 text-rose-500 rounded-lg hover:bg-rose-50 transition" title="Tout effacer"><Icons.Trash /></button>
                             </div>
                         </div>
                     </div>
@@ -509,17 +357,26 @@
                                     <div className="text-[9px] font-bold text-rose-500 uppercase tracking-widest mb-0.5">HS 50%</div>
                                     <div className="text-xl font-black text-rose-600">{Utils.fmtHours(globalStats.h50)}</div>
                                 </div>
-                                <div className="bg-slate-900 px-5 py-3 rounded-xl text-center">
-                                    <div className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Surcoût</div>
+                                <div className="bg-slate-900 px-5 py-3 rounded-xl text-center" title="Rémunération des heures supplémentaires et majorations, avec les charges du modèle (taux 12,79 ; coefficient 1,42). Ni masse salariale complète, ni seule majoration, ni économie automatiquement réalisable.">
+                                    <div className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Coût chargé des HS</div>
                                     <div className="text-xl font-black text-emerald-400">{Math.round(globalStats.cost).toLocaleString()} €</div>
                                 </div>
                             </div>
                         </div>
                         </div>
 
+                        <div className="text-xs text-slate-600 mb-4 space-y-1" aria-live="polite">
+                            <p>{importMeta ? `Données importées · ${importMeta.periodDays} jours${importMeta.periodStart ? ' à partir du lundi ' + importMeta.periodStart : ' · colonnes alignées lundi-dimanche'}` : 'Données de démonstration fictives · aucune sauvegarde automatique.'}</p>
+                            <p>Coût chargé des HS : rémunération et majorations des HS × 1,42, au taux de 12,79. Ce montant n’est pas une économie garantie.</p>
+                            <p>Foncé : import considéré réalisé jusqu’au curseur. Clair : prévision modifiable. SIM : modification simulée. Radar : import initial ; tri et export : scénario affiché.</p>
+                            {!PRODUCT_DECISIONS.preserveSimulations && <p className="text-amber-800">Le curseur ne consolide aucune simulation : à gauche, les valeurs importées sont affichées ; les modifications restent mémorisées et réapparaissent en reculant. Règle de conservation en attente de décision produit.</p>}
+                            <p>Données et simulations en mémoire uniquement, perdues au rechargement. Indicateurs globaux : tous les collaborateurs. CSV de consultation du scénario filtré, en heures décimales : ce fichier n’est pas une sauvegarde réimportable. Affichage des heures arrondi à la minute.</p>
+                            {lastImportRefused && <p role="alert" className="text-rose-700 font-bold">Dernier import refusé : les chiffres affichés concernent les données précédentes.</p>}
+                            {importError && modal !== 'PASTE' && <p role="alert" className="text-rose-700">{importError}</p>}
+                        </div>
                         <div className="bg-white px-6 py-4 rounded-2xl shadow-sm border border-slate-200 mb-8 relative">
                             <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-4 text-center">Pilotage Temporel ({viewMode})</h3>
-                            <input type="range" min="0" max={viewMode === '7J' ? 6 : 13} step="1" value={pivot} onChange={(e) => setPivot(Number(e.target.value))} className="range-slider" />
+                            <input type="range" min="0" max={viewMode === '7J' ? 6 : 13} step="1" value={pivot} onChange={(e) => setPivot(Number(e.target.value))} className="range-slider" aria-label="Jour considéré réalisé, sans consolidation des simulations" />
                             <div className="flex justify-between mt-2 overflow-hidden">
                                 {labels.map((d, i) => (
                                     <div key={i} className={`flex flex-col items-center transition-all duration-300 ${i === pivot ? 'opacity-100 scale-110' : 'opacity-40 scale-90'}`}>
@@ -546,9 +403,9 @@
 
                     {modal === 'PASTE' && (
                         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 fade-in">
-                                <h3 className="font-bold text-lg mb-2">Importer Données</h3>
-                                <p className="text-xs text-slate-500 mb-4">Vous pouvez coller du texte Excel ou importer un fichier PDF.</p>
+                            <div role="dialog" aria-modal="true" aria-labelledby="import-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 fade-in max-h-[90vh] overflow-y-auto">
+                                <h3 id="import-title" className="font-bold text-lg mb-2">Importer Données</h3>
+                                <p className="text-xs text-slate-500 mb-4">Collage Excel/CSV structuré ou PDF texte (10 Mio, 25 pages maximum). Import atomique : toute erreur bloque le remplacement des données.</p>
 
                                 <div className="mb-4">
                                     <label className="block w-full border-2 border-dashed border-slate-300 rounded-xl p-4 text-center cursor-pointer hover:bg-slate-50 hover:border-indigo-400 transition group">
@@ -557,14 +414,31 @@
                                             <span className="text-sm font-bold text-slate-600">Importer un fichier PDF</span>
                                             <span className="text-[10px] text-slate-400">Le texte extrait s'affichera ci-dessous</span>
                                         </div>
-                                        <input type="file" accept=".pdf" className="hidden" onChange={handleFileUpload} />
+                                        <input type="file" accept=".pdf,application/pdf" disabled={pdfBusy} className="hidden" onChange={handleFileUpload} />
                                     </label>
                                 </div>
 
-                                <textarea className="w-full h-40 border bg-slate-50 rounded-xl p-3 text-xs font-mono focus:ring-2 ring-indigo-500 outline-none" value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder="Ou copiez votre liste Excel ici..."></textarea>
+                                <label className="block text-xs font-bold mb-2">Période importée
+                                    <select aria-label="Durée de la période importée" value={importDays} disabled={pdfBusy} onChange={e => {setImportDays(Number(e.target.value)); setConfirmPeriod(false);}} className="ml-3 border rounded p-1">
+                                        <option value={7}>7 jours</option><option value={14}>14 jours</option>
+                                    </select>
+                                </label>
+                                <textarea aria-label="Données à importer" disabled={pdfBusy} className="w-full h-40 border bg-slate-50 rounded-xl p-3 text-xs font-mono focus:ring-2 ring-indigo-500 outline-none" value={pasteText} onChange={e => updatePaste(e.target.value)} placeholder="Ou copiez votre liste Excel ici..."></textarea>
+                                <div className="text-xs space-y-2 mt-3" aria-live="polite">
+                                    {pdfBusy && <p role="status">Extraction du PDF en cours…</p>}
+                                    {importError && <p role="alert" className="text-rose-700 font-bold">{importError}</p>}
+                                    {pasteText.trim() && <>
+                                        <p>{importReport.agents.length} collaborateur(s) reconnu(s) · {importReport.errors.length} erreur(s) · aucune donnée remplacée avant validation.</p>
+                                        {importReport.format === 'dated' && importReport.periodStart && <label className="block"><input type="checkbox" checked={confirmPeriod} onChange={e => setConfirmPeriod(e.target.checked)} /> Je confirme la période de {importDays} jours à partir du lundi {importReport.periodStart}.</label>}
+                                        {importReport.warnings.map((warning, i) => <p key={i} className="text-amber-800">{warning}</p>)}
+                                        <p>Matricules et durées complètes obligatoires : une cellule vide ou une journée absente n’est jamais assimilée à zéro.</p>
+                                        {importReport.errors.slice(0,30).map((error,i) => <p role="alert" key={i} className="text-rose-700">{error.line ? `Ligne ${error.line} : ` : ''}{error.message}</p>)}
+                                        {importReport.errors.length > 30 && <p>30 premières erreurs affichées sur {importReport.errors.length} : corriger ces lignes puis recommencer. L’import entier reste bloqué.</p>}
+                                    </>}
+                                </div>
                                 <div className="flex justify-end gap-2 mt-4">
-                                    <button onClick={() => setModal(null)} className="px-4 py-2 text-slate-600 font-bold text-sm">Annuler</button>
-                                    <button onClick={handleImport} className="px-4 py-2 bg-slate-800 text-white font-bold rounded-lg text-sm">Valider</button>
+                                    <button disabled={pdfBusy} onClick={() => {if (pasteText.trim() && !importReport.canImport) setLastImportRefused(true); setModal(null);}} className="px-4 py-2 text-slate-600 font-bold text-sm">Annuler</button>
+                                    <button disabled={pdfBusy || !importReport.canImport || Boolean(importError)} onClick={handleImport} className="disabled:opacity-40 px-4 py-2 bg-slate-800 text-white font-bold rounded-lg text-sm">Valider</button>
                                 </div>
                             </div>
                         </div>

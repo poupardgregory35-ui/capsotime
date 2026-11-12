@@ -1,0 +1,149 @@
+{
+  "baselineCommit": "1bf769fc423a6e247e190788417164d4912d4101",
+  "branch": "fix/fiabilisation-capsotime",
+  "date": "2026-11-12",
+  "unit": {
+    "Europe/Paris": {
+      "tests": 57,
+      "pass": 57,
+      "fail": 0,
+      "skipped": 0
+    },
+    "UTC": {
+      "tests": 57,
+      "pass": 57,
+      "fail": 0,
+      "skipped": 0
+    }
+  },
+  "originalEngineComparisonsPerRun": 1000,
+  "browser": {
+    "status": "passed",
+    "checks": [
+      {
+        "name": "chargement local, démo et montant caractérisé",
+        "status": "passed"
+      },
+      {
+        "name": "vues 7 et 14 jours préservées",
+        "status": "passed"
+      },
+      {
+        "name": "simulation et déplacement du curseur explicités",
+        "status": "passed"
+      },
+      {
+        "name": "décimales françaises, en-tête et matricule",
+        "status": "passed"
+      },
+      {
+        "name": "import invalide refusé atomiquement",
+        "status": "passed"
+      },
+      {
+        "name": "cellule vide signalée et jamais acceptée implicitement",
+        "status": "passed"
+      },
+      {
+        "name": "homonymes sans matricule bloqués",
+        "status": "passed"
+      },
+      {
+        "name": "homonymes avec matricules séparés",
+        "status": "passed"
+      },
+      {
+        "name": "radar importé explicitement séparé du scénario",
+        "status": "passed"
+      },
+      {
+        "name": "tri sur les totaux du scénario affiché",
+        "status": "passed"
+      },
+      {
+        "name": "multisélection des filtres",
+        "status": "passed"
+      },
+      {
+        "name": "CSV téléchargé : décimales, quoting et formule neutralisée",
+        "status": "passed"
+      },
+      {
+        "name": "réimport de consultation refusé sans altération",
+        "status": "passed"
+      },
+      {
+        "name": "PDF valide : extraction locale avec PDF.js maintenu",
+        "status": "passed"
+      },
+      {
+        "name": "signature PDF invalide expliquée",
+        "status": "passed"
+      },
+      {
+        "name": "PDF endommagé intercepté par PDF.js",
+        "status": "passed"
+      },
+      {
+        "name": "PDF sans texte refusé sans OCR",
+        "status": "passed"
+      },
+      {
+        "name": "PDF partiellement sans texte refusé atomiquement",
+        "status": "passed"
+      },
+      {
+        "name": "limite de 25 pages appliquée",
+        "status": "passed"
+      },
+      {
+        "name": "limite de 10 Mio appliquée avant extraction",
+        "status": "passed"
+      },
+      {
+        "name": "import de 7 jours et vue 14 jours protégée",
+        "status": "passed"
+      },
+      {
+        "name": "rechargement et effacement, limite de mémoire explicite",
+        "status": "passed"
+      },
+      {
+        "name": "captures ordinateur/mobile et absence de fuite réseau",
+        "status": "passed"
+      }
+    ],
+    "runtime": {
+      "chromiumSandbox": true,
+      "tlsBypass": false,
+      "playwright": "1.62.1",
+      "react": "18.3.1",
+      "babel": "8.1.2",
+      "preserveSimulations": false,
+      "completeDurationsRequired": true,
+      "pdfjs": "6.5.438"
+    },
+    "uncaughtErrors": [],
+    "externalRequests": []
+  },
+  "node": "v24.22.1",
+  "chromium": "Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)",
+  "vendorFilesVerified": 13,
+  "sourceSha256": {
+    "index.html": "5bfebf9080f133c36b537b7e2c0d98959337191d82a5c6986c56a7891a93f35b",
+    "lib/core.js": "8e8b3037e28bf7dfe6037411c9a900887d116f7b624787102d55b6b8c8ffcc48",
+    "lib/pdf-import.js": "ad0bd6fe34b133211969c17533966b672e773ef94f5f7291698017572d9d06ef",
+    "tests/core.test.cjs": "4f4b66dbe1c5d6289ad3ec5a5a6d0e5e90ebdf2c11435b3f4b0a7a35a8b60259",
+    "tests/browser.cjs": "49be0d1ace5a8638df00a2ae3f34e76854edb52413b522f60356f20f47fbfd12",
+    "tests/fixtures.cjs": "39e26c60bb99dda38315834cfb9be729d60091a3c8b1dbf848c4d9ac7a4cca40",
+    "tests/fixtures/baseline-core.cjs": "f80cc3bd5068e34004c0c752868b3ce70e74b1eb7334ea008b0272545531f0e3",
+    "scripts/verify-vendor.cjs": "bec1b523faed826d49c61a7397c5aa3e0a43a001939123796d51f258af445a0d",
+    "vendor/manifest.json": "957fe393dbd1a7ccd8b41d869b64935d82900aa5e2b491575bc6f9a40aceb6bb"
+  },
+  "limits": [
+    "Characterization, not legal or conventional validation",
+    "Browser fixture tests, not a universal PDF fidelity guarantee",
+    "Cursor decision pending; original behavior retained and explained",
+    "No production deployment, PR or merge"
+  ]
+}

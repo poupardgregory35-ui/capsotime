@@ -1,0 +1,114 @@
+# CapsoTime — prototype fiabilisé
+
+Application locale dans le navigateur, sans backend, compte, base de données ou appel d’IA. Les données et simulations restent en mémoire : un rechargement les perd. Le CSV est un export de consultation, pas une sauvegarde.
+
+## Exécution locale
+
+Depuis ce dossier, avec Python déjà disponible :
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Ouvrir `http://127.0.0.1:8000`. Utiliser HTTP local plutôt que `file://`, notamment pour les modules et le worker PDF. Aucune installation n’est nécessaire pour charger l’application : scripts, police et worker sont versionnés dans `vendor/`. Aucun déploiement n’est nécessaire.
+
+## Contrat d’import
+
+L’import est **atomique** : une erreur, une durée absente ou une confirmation de période manquante bloque le remplacement de toutes les données. Les lignes hors période sont signalées et bloquées, jamais supprimées pour calculer un résultat partiel.
+
+Décisions validées par le propriétaire pendant la mission :
+
+- pour une liste datée, proposer le lundi de la semaine de la première date valide et exiger sa confirmation ;
+- exiger un **matricule pour chaque collaborateur et toutes les durées de la période** ; aucun zéro déduit d’un champ vide ou d’une journée absente.
+
+### Format horizontal
+
+Choisir 7 jours dans la fenêtre d’import pour cet exemple :
+
+```text
+Matricule;Nom;LUN;MAR;MER;JEU;VEN;SAM;DIM
+A001;Collaborateur fictif;7,5;8;8;8;7:30;0;0
+```
+
+Pour 14 jours, utiliser l’en-tête `Matricule;Nom;L1;M1;M1;J1;V1;S1;D1;L2;M2;M2;J2;V2;S2;D2` et renseigner les 14 durées. Les deux `M1` et `M2` reprennent les libellés historiques mardi/mercredi. Les noms et matricules sont du texte, pas des nombres à convertir ; les zéros initiaux des matricules sont conservés.
+
+Tabulations et points-virgules sont recommandés. Le séparateur virgule exige un en-tête et les règles CSV de quoting ; une décimale française doit alors être entre guillemets. Les virgules ne sont jamais devinées à la fois comme séparateurs et décimales. Les guillemets doubles dans un champ quoted s’écrivent `""`.
+
+### Format daté
+
+Exemple complet sur 7 jours, à confirmer du lundi 02/03/2026 :
+
+```text
+Matricule;Nom;Date;Durée
+A001;Collaborateur fictif;02/03/2026;08:30
+A001;Collaborateur fictif;03/03/2026;07:15
+A001;Collaborateur fictif;04/03/2026;08:00
+A001;Collaborateur fictif;05/03/2026;08:00
+A001;Collaborateur fictif;06/03/2026;07:00
+A001;Collaborateur fictif;07/03/2026;00:00
+A001;Collaborateur fictif;08/03/2026;00:00
+```
+
+Les dates `JJ/MM/AAAA` et `AAAA-MM-JJ` sont vérifiées calendriquement. L’index de journée se calcule en jours calendaires UTC : le fuseau et les changements d’heure ne déplacent pas les journées.
+
+Deux matricules distincts peuvent partager un nom. Un même matricule associé à des noms différents est refusé. Plusieurs durées datées d’un même matricule au même jour s’additionnent, comme dans le comportement d’origine ; le fichier source doit donc éviter les doublons de pointage. Sans matricule, les noms seuls sont refusés : aucun identifiant métier n’est inventé.
+
+Les listes historiques `Nom Date Durée` sans matricule sont reconnues pour expliquer leur refus. Elles ne sont plus importables selon la décision du propriétaire. Les en-têtes reconnus, y compris répétés dans un PDF, ne deviennent jamais des collaborateurs.
+
+### Durées et limites
+
+Formats : `7,5`, `7.5`, `07:30`. Sont refusés notamment le texte, les suffixes ignorés par `parseFloat`, les négatifs, l’infini et les minutes supérieures à 59. Une cellule vide est distincte du zéro et reste invalide.
+
+Limites techniques : 2 000 000 caractères de texte, 10 000 lignes, 500 collaborateurs, 10 000 heures par cellule ou total quotidien agrégé ; PDF de 10 Mio et 25 pages maximum. La borne informatique des durées ne constitue pas une validation des contraintes de travail. La conformité des durées n’est pas ajoutée au moteur.
+
+Les PDF doivent contenir du texte et le même format structuré complet avec matricules. Une page sans texte bloque l’ensemble du PDF, même si d’autres pages sont exploitables, pour éviter une omission silencieuse. Aucun OCR, lecture de PDF chiffré ou reconnaissance universelle de tableaux n’est fourni. Une mise en page complexe peut nécessiter un export structuré du logiciel source. Le texte extrait et le nombre de collaborateurs doivent être vérifiés avant validation : l’extraction ne certifie pas la fidélité visuelle de tout tableau PDF.
+
+## Calculs et scénarios
+
+Les fonctions `calcWeekCost` et `analyze`, ainsi que leurs paramètres, sont conservées à l’identique depuis le commit audité `1bf769fc423a6e247e190788417164d4912d4101`. Les tests le vérifient et comparent 1 000 résultats sur des entrées déterministes. Ces tests caractérisent le code existant ; ils ne constituent pas une validation juridique ou conventionnelle.
+
+Le libellé **Coût chargé des HS** décrit la rémunération complète des HS avec leurs majorations et le coefficient de charges du modèle. Il ne désigne ni la seule majoration, ni la masse salariale complète, ni une économie automatiquement réalisable. Les seuils, la base 35h/78h et la branche de repli après 48h ne sont pas réinterprétés.
+
+Le radar est explicitement celui de l’**import initial**, hors simulation. Le tri, les fiches, filtres et export partagent la même fonction de scénario. Les indicateurs globaux portent sur tous les collaborateurs ; le CSV porte sur les fiches filtrées.
+
+**Décision curseur encore attendue :** conserver les simulations au passage du curseur, toujours marquées SIM, ou bloquer le curseur avant une journée modifiée. En attendant, le comportement d’origine est conservé et expliqué : à gauche du curseur les valeurs importées sont utilisées, les modifications restent mémorisées et réapparaissent en reculant. Aucun passage du prévu vers le réalisé n’est inventé. Voir `DECISIONS.md`.
+
+Une période importée de 7 jours ne permet pas d’activer la vue 14 jours : une seconde semaine inconnue ne doit pas être assimilée à zéro. Une période importée de 14 jours conserve les vues 7/14 existantes.
+
+## Export CSV
+
+`CapsoTime_Consultation_7J.csv` ou `14J.csv` contient le scénario filtré, en heures décimales françaises, avec BOM UTF-8 et lignes CRLF. Les champs texte sont échappés et les noms pouvant être interprétés comme formules sont préfixés par une apostrophe.
+
+L’export est **volontairement non réimportable** : la présence de l’en-tête et de la colonne Total provoque un refus expliqué, ce qui évite les corruptions constatées par l’audit. Une sauvegarde réimportable n’a pas été ajoutée.
+
+## Tests, sans installation
+
+Noyau : Node 20+ ; exécuté pendant la mission avec Node 24.22.1.
+
+```sh
+TZ=Europe/Paris node --test tests/core.test.cjs
+TZ=UTC node --test tests/core.test.cjs
+node scripts/verify-vendor.cjs
+```
+
+Le dernier contrôle vérifie les empreintes SHA-256 de toutes les ressources locales. Les sources, versions et intégrités des archives npm sont documentées dans `vendor/manifest.json`. Les licences sont livrées avec les ressources. Le moteur se teste avec le module `node:test`, sans paquet supplémentaire.
+
+Les parcours utilisent Playwright **déjà disponible** dans l’environnement de mission (1.62.1) et Chromium. Ne pas installer de dépendance ni désactiver une protection pour les exécuter sans autorisation.
+
+```sh
+node tests/browser.cjs
+```
+
+Ce script démarre et arrête son propre serveur local. Il exige le sandbox Chromium actif (`chromiumSandbox:true`), bloque les requêtes externes et ne contourne pas TLS. Si le confinement de commande empêche le sandbox du navigateur, utiliser un environnement autorisé compatible ; ne pas ajouter `--no-sandbox` ou désactiver la sécurité Web. Dans l’environnement de mission, l’exécution hors du confinement de commande, autorisée, a permis de garder le sandbox Chromium actif.
+
+Les résultats et captures sont écrits dans `work/test-results/` (ignoré par Git), ou dans `CAPSOTIME_TEST_OUTPUT`. Le chemin de Chromium peut être fourni avec `CAPSOTIME_CHROMIUM`. Les PDF sont générés par `tests/fixtures.cjs` avec les seuls modules Node, sans donnée réelle.
+
+## Limites conservées
+
+Pas de persistance ou sauvegarde automatique ; pas de paie complète, de CA ou de marge ; pas d’authentification ni isolation serveur ; pas de certification conventionnelle. Le support testé est Chromium moderne, pas une validation de tous les navigateurs ou logiciels tableurs.
+
+React, Babel et le compilateur Tailwind historiques sont conservés pour éviter une migration. Leurs versions sont locales et fixes ; Babel/Tailwind compilent encore dans le navigateur et émettent leurs avertissements habituels. Cela reste une dette de préparation pour un futur produit de production, pas une dépendance à un CDN au chargement.
+
+L’extraction PDF.js 6.5.438 utilise `isEvalSupported:false`, XFA désactivé et des ressources locales. Les tests ne sont pas un audit de sécurité exhaustif ni une garantie d’absence de toute vulnérabilité future. Les bibliothèques devront rester suivies.
+
+Aucun déploiement de production, PR ou fusion n’est réalisé par cette mission.
