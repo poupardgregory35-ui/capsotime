@@ -16,3 +16,15 @@ Les tests couvrent tous les curseurs dans les deux sens, le zéro simulé, une s
 ## Périmètre technique retenu
 
 CSV de consultation non réimportable, pour préserver l’export sans ajouter une fonction de sauvegarde. Les en-têtes d’export sont reconnus et leur réimport refusé. Les calculs conventionnels sont extraits tels quels, sans modification de formule, seuil ou coefficient. Le radar reste celui de l’import et porte ce libellé ; le tri utilise le scénario affiché.
+
+## Gouvernance conventionnelle et mission 4
+
+Le porteur du projet est le référent métier et décisionnaire final pour les règles conventionnelles. Codex recherche les sources IDCC 0016 et complémentaires, compare au code et soumet toute correction à sa validation explicite. Aucun test technique ne vaut validation conventionnelle. Aucune formule ne change avant cet accord. Le tableau limité aux règles existantes est dans `VALIDATION_METIER_REGLES.md` ; ses orientations ne sont pas des décisions reçues.
+
+Le recadrage est conservé : VOIR → ANTICIPER → DÉCIDER, avec les durées journalières du système source ; aucune extension vers paie, ERP, congés, pauses ou absences. Le message retiré par le porteur n’est pas traité comme une instruction de calcul.
+
+Les évolutions de présentation de la mission 4 remplacent le radar et les filtres de couleur par des risques explicitement nommés issus du scénario courant. La priorité est le volume hebdomadaire >48h, puis les HS à 50 %, puis la flexibilité à 25 %. La saisie précise remplace le cycle de durées ; les SIM précédentes restent conservées et ne sont jamais promues en réalisé. En régime 7 jours, la semaine 1 ou 2 est explicitement calculée et exportée. Les fonctions et paramètres conventionnels restent inchangés.
+
+## Publication GitHub autorisée après livraison
+
+Le porteur demande de publier les fichiers de la mission 4 sur la branche dédiée pour les examiner et tester le prototype, sans fusion ni déploiement. Cette autorisation permet le commit et la publication des travaux des missions précédentes et de la mission 4 ; elle ne lance pas de mission 5 et ne valide aucune règle conventionnelle. `PUBLICATION_MISSION4.md` décrit l’accès et l’essai. La configuration Vercel ajoutée empêche le déploiement automatique de cette branche.

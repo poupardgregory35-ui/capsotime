@@ -11,6 +11,7 @@
     <script src="vendor/react-dom-18.3.1/react-dom.production.min.js"></script>
     <script src="vendor/standalone-8.1.2/babel.min.js"></script>
     <script src="lib/core.js"></script>
+    <script src="lib/pilotage.js"></script>
     <script src="lib/pdf-import.js"></script>
 
     <style>
@@ -73,14 +74,18 @@
 
         .grid-7 {
             display: grid;
-            grid-template-columns: repeat(7, 1fr);
+            grid-template-columns: repeat(7, minmax(0, 1fr));
             gap: 4px;
         }
 
         .grid-14 {
             display: grid;
-            grid-template-columns: repeat(14, 1fr);
-            gap: 2px;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 4px;
+        }
+
+        @media (min-width: 1024px) {
+            .grid-14 { grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 2px; }
         }
 
         .glass-header {
@@ -102,6 +107,11 @@
 
         const { DEFAULT_CONFIG, LABELS_7J, LABELS_14J } = CapsoCore;
         const Utils = CapsoCore;
+        const Pilotage = CapsoPilotage;
+        const money = value => value.toLocaleString('fr-FR', {style:'currency', currency:'EUR'});
+        const signedHours = value => `${value < -1e-8 ? '−' : '+'}${Utils.fmtHours(Math.abs(value))}`;
+        const signedMoney = value => `${value < -1e-8 ? '−' : '+'}${money(Math.abs(value))}`;
+        const dayLabel = index => `${['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'][index % 7]} · S${Math.floor(index / 7) + 1}`;
         const MOCK_DATA = [
             { id: 1, name: "Dupont Marie", schedule: [8, 8, 8, 8, 3, 0, 0, 8, 8, 8, 8, 3, 0, 0] },
             { id: 2, name: "Martin Jean", schedule: [10, 10, 10, 5, 0, 0, 0, 10, 10, 10, 10, 0, 0, 0] },
@@ -119,88 +129,121 @@
             Money: () => <svg className="w-5 h-5 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
         };
 
-        const AgentCard = ({ agent, pivot, viewMode, config, onEdit }) => {
+        const Comparison = ({ before, after, caption = 'Import → Scénario' }) => (
+            <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left" aria-label={caption}>
+                    <caption className="text-left font-bold text-slate-600 mb-2">{caption}</caption>
+                    <thead><tr className="text-slate-500"><th>Compteur</th><th>Avant</th><th>Après</th><th>Écart</th></tr></thead>
+                    <tbody>{[['total','Volume'],['h25','HS 25 %'],['h50','HS 50 %'],['cost','Coût chargé des HS']].map(([key,label]) => (
+                        <tr key={key} className="border-t border-slate-100"><th className="py-2 font-medium">{label}</th>
+                            <td>{key === 'cost' ? money(before[key]) : Utils.fmtHours(before[key])}</td>
+                            <td className="font-bold">{key === 'cost' ? money(after[key]) : Utils.fmtHours(after[key])}</td>
+                            <td>{key === 'cost' ? signedMoney(after[key]-before[key]) : signedHours(after[key]-before[key])}</td>
+                        </tr>))}</tbody>
+                </table>
+            </div>
+        );
+
+        const AgentCard = ({ agent, pivot, viewMode, selectedWeek, config, onEdit }) => {
+            const {before, after:stats, delta} = Pilotage.compare(agent, viewMode, selectedWeek, config);
+            const start = viewMode === '7J' ? selectedWeek * 7 : 0;
             const days = viewMode === '7J' ? 7 : 14;
-            const final = Utils.scenarioSchedule(agent);
-            const stats = Utils.analyze(final, viewMode, config);
-
-            // --- LOGIQUE RADAR LMM (J0 + J1 + J2) ---
-            const cumulLMM = agent.schedule[0] + agent.schedule[1] + agent.schedule[2];
-            const radarStatus = cumulLMM > 27 ? 'RED' : cumulLMM > 24 ? 'ORANGE' : 'GREEN';
-            const showRadar = pivot <= 2;
-
-            const radarColor =
-                radarStatus === 'RED' ? 'bg-red-500 text-white shadow-sm' :
-                    radarStatus === 'ORANGE' ? 'bg-orange-400 text-white shadow-sm' :
-                        'bg-green-100 text-green-700';
-
-            const radarLabel =
-                radarStatus === 'RED' ? '🔴' :
-                    radarStatus === 'ORANGE' ? '🟠' :
-                        '🟢';
-
-            const designs = {
-                GREEN: { border: 'border-slate-200', bg: 'bg-white', title: 'text-slate-700', badge: 'bg-green-500 text-white shadow-md', bar: 'bg-emerald-500', totalColor: 'text-green-500' },
-                ORANGE: { border: 'border-orange-200', bg: 'bg-orange-50/30', title: 'text-orange-900', badge: 'bg-orange-500 text-white shadow-md', bar: 'bg-orange-400', totalColor: 'text-orange-500' },
-                RED: { border: 'border-rose-200', bg: 'bg-rose-50/30', title: 'text-rose-900', badge: 'bg-red-500 text-white shadow-md', bar: 'bg-rose-500', totalColor: 'text-red-500' }
-            }[stats.status];
-
+            const riskClass = stats.over48 ? 'border-rose-400 bg-rose-50/30' : stats.has50 ? 'border-orange-400 bg-orange-50/30' : 'border-slate-200 bg-white';
             return (
-                <div className={`p-4 rounded-xl border mb-3 flex flex-col lg:flex-row items-center gap-4 transition-all hover:shadow-lg ${designs.border} ${designs.bg}`}>
-                    <div className="w-full lg:w-48 flex items-center gap-3">
-                        <div className={`w-1.5 h-12 rounded-full ${designs.bar}`}></div>
-                        <div className="flex-1 min-w-0">
-                            <h3 className={`font-bold text-sm truncate ${designs.title}`}>{agent.name}</h3>
-                            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                                {showRadar ? (
-                                    <span
-                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-black ${radarColor}`}
-                                        title={`Radar importé LMM, hors simulation : ${Utils.fmtHours(cumulLMM)}`}
-                                    >
-                                        {radarLabel} Import LMM {Utils.fmtHours(cumulLMM)}
-                                    </span>
-                                ) : (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-black bg-slate-100 text-slate-400" title="Radar inactif au délà du Mercredi">
-                                        Radar importé figé
-                                    </span>
-                                )}
+                <article data-testid="agent-card" data-agent-id={agent.id} className={`p-4 rounded-xl border mb-3 ${riskClass}`}>
+                    <div className="flex flex-wrap justify-between gap-2 mb-3">
+                        <div><h3 className="font-bold text-sm">{agent.name}</h3>
+                            <div className="flex flex-wrap gap-2 text-xs mt-1">
+                                {stats.over48 && <strong className="text-rose-800">Volume hebdomadaire &gt; 48 h · à vérifier</strong>}
+                                {stats.has50 && <strong className="text-orange-800">HS 50 % · vigilance économique</strong>}
+                                {stats.flexible && <span className="text-sky-800">HS 25 % · zone de flexibilité</span>}
+                                {!stats.h25 && !stats.h50 && <span className="text-slate-600">Sans HS dans le modèle</span>}
                             </div>
                         </div>
-                    </div>
-                    <div className={`flex-1 w-full ${viewMode === '7J' ? 'grid-7' : 'grid-14'}`}>
-                        {Array.from({ length: days }).map((_, idx) => {
-                            const state = Utils.dayState(agent, idx, pivot);
-                            const val = state.value;
-                            const isPast = state.status === 'REALIZED';
-                            const isSimulated = state.status === 'SIMULATED';
-                            const statusLabel = isSimulated ? 'Simulé, jamais consolidé en réalisé' : isPast ? 'Réalisé selon le repère, issu de l’import' : 'Prévu, issu de l’import';
-                            const statusBadge = isSimulated ? 'SIM' : isPast ? 'RÉAL.' : 'PRÉV.';
-                            let cellClass = "h-10 rounded-md flex flex-col items-center justify-center font-bold text-xs transition-all ";
-
-                            if (isSimulated) cellClass += 'bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 cursor-pointer';
-                            else if (isPast) cellClass += val === 0 ? "bg-slate-100 text-slate-300" : "bg-slate-800 text-white shadow-sm";
-                            else cellClass += val === 0 ? "bg-white border border-dashed border-slate-300 text-slate-300 hover:border-slate-400 cursor-pointer" : "bg-indigo-50 text-indigo-600 border border-indigo-200 hover:bg-indigo-100 hover:scale-105 cursor-pointer";
-
-                            return (
-                                <button type="button" key={idx} onClick={() => !isPast && onEdit(agent.id, idx)} disabled={isPast} className={cellClass}
-                                        data-status={state.status} data-day-index={idx}
-                                        aria-label={`${agent.name}, jour ${idx + 1}, ${Utils.fmtHours(val)}, ${statusLabel}`}
-                                        title={`${statusLabel} - ${Utils.fmtHours(val)}${isSimulated ? ' · Import initial : ' + Utils.fmtHours(agent.schedule[idx]) : ''}`}>
-                                    <span className="text-[8px]">{statusBadge}</span>
-                                    <span>{val === 0 && !isSimulated ? '-' : Utils.fmtHours(val)}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                    <div className="w-full lg:w-28 text-right flex flex-row lg:flex-col justify-between items-center lg:items-end">
-                        <div className={`lg:hidden text-xs font-bold uppercase opacity-50 ${designs.title}`}>Total</div>
-                        <div>
-                            <div className={`text-2xl font-black leading-none ${designs.totalColor}`}>{Utils.fmtHours(stats.total)}</div>
-                            {stats.cost > 0 && <div className="text-xs font-bold text-rose-500 mt-1">+{Math.round(stats.cost)} €</div>}
+                        <div className="text-right text-xs"><strong className="text-xl">{Utils.fmtHours(stats.total)}</strong>
+                            <div>HS 25 % : {Utils.fmtHours(stats.h25)} · HS 50 % : {Utils.fmtHours(stats.h50)}</div>
+                            <div>Coût chargé des HS : <strong>{money(stats.cost)}</strong></div>
                         </div>
                     </div>
-                </div>
+                    <div className={viewMode === '7J' ? 'grid-7' : 'grid-14'}>
+                        {Array.from({length:days}, (_, offset) => {
+                            const idx = start + offset;
+                            const state = Utils.dayState(agent, idx, pivot);
+                            const sim = state.status === 'SIMULATED';
+                            const past = state.status === 'REALIZED';
+                            const badge = sim ? 'SIM' : past ? 'RÉAL.' : 'PRÉV.';
+                            return <div key={idx} className="min-w-0 text-center">
+                                <div className="text-[9px] text-slate-500 mb-1">{dayLabel(idx)}</div>
+                                <button type="button" disabled={past} onClick={() => onEdit(agent.id,idx)}
+                                    data-status={state.status} data-day-index={idx}
+                                    aria-label={`${agent.name}, ${dayLabel(idx)}, ${Utils.fmtHours(state.value)}, ${badge}`}
+                                    title={`${badge} · ${Utils.fmtHours(state.value)}${sim ? ' · Import initial : '+Utils.fmtHours(agent.schedule[idx]) : ''}`}
+                                    className={`w-full h-12 rounded-md flex flex-col items-center justify-center font-bold text-xs ${sim ? 'bg-amber-50 text-amber-800 border border-amber-300' : past ? 'bg-slate-800 text-white' : 'bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100'}`}>
+                                    <span className="text-[8px]">{badge}</span><span>{Utils.fmtHours(state.value)}</span>
+                                </button>
+                            </div>;
+                        })}
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-2 text-xs mt-3 text-slate-600">
+                        <span>Import {Utils.fmtHours(before.total)} → Scénario {Utils.fmtHours(stats.total)} ({signedHours(delta.total)})</span>
+                        <span>Coût HS : {money(before.cost)} → {money(stats.cost)} ({signedMoney(delta.cost)})</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1">
+                        {viewMode === '14J' ? `S1 ${Utils.fmtHours(stats.weeklyTotals[0])} · S2 ${Utils.fmtHours(stats.weeklyTotals[1])} · ${stats.fallback ? 'Repli du modèle : calcul par semaine' : 'Calcul 14 jours du modèle'}` : `Calcul 7 jours · S${selectedWeek+1}`}
+                        {viewMode === '7J' && !stats.has50 && ` · Jusqu’à 43 h : ${Utils.fmtHours(Math.max(0,43-stats.total))} selon le scénario`}
+                    </div>
+                </article>
             );
+        };
+
+        const SimulationDialog = ({ agent, dayIndex, viewMode, selectedWeek, config, onApply, onClose }) => {
+            const initial = Utils.dayState(agent,dayIndex,0).value;
+            const [value,setValue] = useState(String(initial).replace('.',','));
+            const parsed = Utils.parseDuration(value);
+            const valid = typeof parsed.value === 'number' && !parsed.error;
+            const before = Pilotage.inspect(Utils.scenarioSchedule(agent),viewMode,selectedWeek,config);
+            const candidate = valid ? Utils.setSimulatedHours(agent,dayIndex,parsed.value) : null;
+            const after = candidate ? Pilotage.inspect(Utils.scenarioSchedule(candidate),viewMode,selectedWeek,config) : before;
+            useEffect(() => {
+                const previous=document.activeElement;
+                const input=document.getElementById('simulation-duration'); input?.focus(); input?.select();
+                const keydown=e=>{
+                    if(e.key==='Escape')onClose();
+                    if(e.key==='Tab'){
+                        const items=[...document.querySelectorAll('[data-simulation-dialog] button:not(:disabled), [data-simulation-dialog] input')];
+                        const first=items[0],last=items[items.length-1];
+                        if(e.shiftKey && document.activeElement===first){e.preventDefault();last?.focus();}
+                        else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first?.focus();}
+                    }
+                };
+                document.addEventListener('keydown',keydown);
+                return ()=>{document.removeEventListener('keydown',keydown);previous?.focus();};
+            },[]);
+            const adjust = delta => {if(valid)setValue(String(Math.round((parsed.value+delta)*1e8)/1e8).replace('.',','));};
+            return <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4">
+                <form data-simulation-dialog role="dialog" aria-modal="true" aria-labelledby="simulation-title" className="bg-white rounded-2xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto"
+                    onSubmit={e=>{e.preventDefault();if(valid)onApply(parsed.value);}}>
+                    <h2 id="simulation-title" className="font-bold text-lg">Simuler · {agent.name}</h2>
+                    <p className="text-sm text-slate-600 mb-4">{dayLabel(dayIndex)} · Import : {Utils.fmtHours(agent.schedule[dayIndex])} · Scénario actuel : {Utils.fmtHours(initial)}</p>
+                    <label htmlFor="simulation-duration" className="block text-sm font-bold">Durée simulée</label>
+                    <div className="flex gap-2 my-2">
+                        <button type="button" disabled={!valid || parsed.value<2} onClick={()=>adjust(-2)} className="border rounded-lg px-3 disabled:opacity-40">−2 h</button>
+                        <input id="simulation-duration" value={value} onChange={e=>setValue(e.target.value)} aria-invalid={!valid} aria-describedby="duration-help" className="min-w-0 flex-1 border rounded-lg p-3 text-lg" />
+                        <button type="button" disabled={!valid || parsed.value>9998} onClick={()=>adjust(2)} className="border rounded-lg px-3 disabled:opacity-40">+2 h</button>
+                    </div>
+                    <p id="duration-help" className="text-xs text-slate-500 mb-4">Exemples : 07:45 ou 7,75. Zéro est une simulation explicite.</p>
+                    {!valid && <p role="alert" className="text-rose-700 text-sm mb-3">Saisir une durée complète valide (HH:MM ou heures décimales).</p>}
+                    <div aria-live="polite"><Comparison before={before} after={after} caption="Scénario actuel → Simulation proposée" />
+                        {after.over48 && <p className="text-sm text-rose-800 font-bold mt-2">Volume hebdomadaire &gt; 48 h · à vérifier.</p>}
+                        {before.fallback !== after.fallback && <p className="text-sm text-amber-800 mt-2">Changement de branche du modèle 14 jours : l’impact inclut un recalcul par semaine.</p>}
+                    </div>
+                    <p className="text-xs text-slate-500 my-3">Calcul provisoire · SIM reste SIM pendant toute navigation.</p>
+                    <div className="flex justify-end gap-2">
+                        <button type="button" onClick={onClose} className="p-2">Annuler</button>
+                        <button disabled={!valid} className="bg-indigo-600 text-white rounded-lg px-4 py-2 disabled:opacity-40">Appliquer la simulation</button>
+                    </div>
+                </form>
+            </div>;
         };
 
         const App = () => {
@@ -208,6 +251,8 @@
             const [agents, setAgents] = useState(MOCK_DATA);
             const [viewMode, setViewMode] = useState('14J');
             const [pivot, setPivot] = useState(4);
+            const [selectedWeek, setSelectedWeek] = useState(0);
+            const [editing, setEditing] = useState(null);
             const [filters, setFilters] = useState(['ALL']);
 
             const toggleFilter = (f) => {
@@ -247,17 +292,14 @@
             };
 
 
-            useEffect(() => { if (viewMode === '7J' && pivot > 6) setPivot(6); }, [viewMode]);
-
-            const handleEdit = (id, dayIdx) => {
-                setAgents(prev => prev.map(a => {
-                    if (a.id !== id) return a;
-                    const choices = [0, 5, 6, 7, 8, 9, 10, 11, 12];
-                    const curr = a.tactical[dayIdx];
-                    const nextIndex = choices.indexOf(curr);
-                    const next = nextIndex === -1 ? 0 : choices[(nextIndex + 1) % choices.length];
-                    return Utils.setSimulatedHours(a, dayIdx, next);
-                }));
+            const handleEdit = (id,dayIndex) => setEditing({id,dayIndex});
+            const handleApply = hours => {
+                setAgents(prev=>prev.map(a=>a.id===editing.id ? Utils.setSimulatedHours(a,editing.dayIndex,hours) : a));
+                setEditing(null);
+            };
+            const navigate = value => {
+                setPivot(value);
+                if(viewMode==='7J')setSelectedWeek(Math.floor(value/7));
             };
 
             const handleImport = () => {
@@ -267,8 +309,9 @@
                     return;
                 }
                 setAgents(importReport.agents);
+                setSelectedWeek(0); setPivot(0); setFilters(['ALL']);
                 setImportMeta({periodDays:importReport.periodDays, periodStart:importReport.periodStart,
-                    missingCount:importReport.missingCount, format:importReport.format});
+                    missingCount:importReport.missingCount, format:importReport.format, importedAt:Date.now()});
                 setViewMode(importReport.periodDays === 7 ? '7J' : '14J');
                 setLastImportRefused(false); setModal(null); setPasteText(''); setImportError('');
             };
@@ -290,46 +333,40 @@
             const handleExport = () => {
                 if (!displayAgents.length) { setImportError('Aucune donnée à exporter.'); return; }
                 try {
-                    const schedules = displayAgents.map(agent => Utils.scenarioSchedule(agent));
+                    const schedules = displayAgents.map(agent => Pilotage.windowSchedule(Utils.scenarioSchedule(agent),viewMode,selectedWeek));
                     const csv = Utils.exportCSV(displayAgents, viewMode, config, schedules);
                     const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
                     const link = document.createElement('a');
-                    link.href = url; link.download = `CapsoTime_Consultation_${viewMode}.csv`;
+                    link.href = url; link.download = `CapsoTime_Consultation_${viewMode}${viewMode==='7J' ? '_S'+(selectedWeek+1) : ''}.csv`;
                     document.body.appendChild(link); link.click(); link.remove();
                     setTimeout(() => URL.revokeObjectURL(url), 1000);
                 } catch (error) { setImportError(error.message); }
             };
 
-            const globalStats = useMemo(() => {
-                let h25 = 0, h50 = 0, cost = 0, hours = 0;
-                agents.forEach(a => {
-                    const f = Utils.scenarioSchedule(a);
-                    const r = Utils.analyze(f, viewMode, config);
-                    h25 += r.h25; h50 += r.h50; cost += r.cost; hours += r.total;
+            const totals = useMemo(() => {
+                const before={total:0,h25:0,h50:0,cost:0}, after={...before};
+                agents.forEach(a=>{
+                    const comparison=Pilotage.compare(a,viewMode,selectedWeek,config);
+                    for(const key of Object.keys(before)){before[key]+=comparison.before[key];after[key]+=comparison.after[key];}
                 });
-                return { h25, h50, cost, hours };
-            }, [agents, viewMode, config]);
-
-            const displayAgents = agents
-                .filter(a => {
-                    if (filters.includes('ALL')) return true;
-                    const f = Utils.scenarioSchedule(a);
-                    return filters.includes(Utils.analyze(f, viewMode, config).status);
-                })
-                .sort((a, b) => {
-                    const getTot = (ag) => Utils.scenarioSchedule(ag).slice(0, viewMode === '7J' ? 7 : 14).reduce((s, h) => s + h, 0);
-                    return getTot(b) - getTot(a);
-                });
-
-            const labels = viewMode === '7J' ? LABELS_7J : LABELS_14J;
+                return {before,after};
+            },[agents,viewMode,selectedWeek,config]);
+            const ranked=agents.map(agent=>({agent,stats:Pilotage.inspect(Utils.scenarioSchedule(agent),viewMode,selectedWeek,config)}));
+            const displayAgents=ranked.filter(({stats})=>filters.some(f=>Pilotage.matches(stats,f)))
+                .sort((a,b)=>b.stats.priority-a.stats.priority || b.stats.h50-a.stats.h50 || b.stats.total-a.stats.total || String(a.agent.id).localeCompare(String(b.agent.id)))
+                .map(row=>row.agent);
+            const periodDays=importMeta?.periodDays || 14;
+            const labels=Array.from({length:periodDays},(_,i)=>dayLabel(i));
+            const editedAgent=editing && agents.find(a=>a.id===editing.id);
 
             return (
                 <div className="pb-20">
                     <div className="glass-header sticky top-0 z-50">
                         <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-4">
 
-                            <div className="bg-slate-100 p-1 rounded-lg flex font-bold text-[10px] shadow-inner border border-slate-200">
-                                <button onClick={() => setViewMode('7J')} className={`px-3 py-1.5 rounded-md transition-all ${viewMode === '7J' ? 'bg-white shadow text-indigo-600' : 'text-slate-400 hover:text-slate-600'}`}>7 JOURS</button>
+                            <div className="bg-slate-100 p-1 rounded-lg flex flex-wrap items-center gap-1 font-bold text-[10px] shadow-inner border border-slate-200" aria-label="Régime de calcul de l’entreprise">
+                                <span className="px-2">Régime entreprise</span>
+                                <button onClick={() => {setViewMode('7J');setSelectedWeek(Math.floor(pivot/7));}} className={`px-3 py-1.5 rounded-md transition-all ${viewMode === '7J' ? 'bg-white shadow text-indigo-600' : 'text-slate-400 hover:text-slate-600'}`}>7 JOURS</button>
                                 <button disabled={importMeta?.periodDays === 7} title={importMeta?.periodDays === 7 ? 'Importer une période de 14 jours pour activer cette vue' : ''} onClick={() => setViewMode('14J')} className={`px-3 py-1.5 rounded-md transition-all ${viewMode === '14J' ? 'bg-white shadow text-indigo-600' : 'text-slate-400 hover:text-slate-600'}`}>14 JOURS</button>
                             </div>
 
@@ -342,42 +379,26 @@
                     </div>
 
                     <div className="max-w-7xl mx-auto p-4 md:p-8 fade-in">
-                        <div className="flex items-center gap-6 mb-6">
-                            <img src="capsotime.png" alt="CapsoTime" style={{height: '150px', width: 'auto', flexShrink: 0}} />
-                        <div className="flex justify-center flex-1">
-                            <div className="inline-flex gap-3">
-                                <div className="bg-white px-5 py-3 rounded-xl border border-slate-100 shadow-sm text-center">
-                                    <div className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Volume</div>
-                                    <div className="text-xl font-black text-slate-800">{Utils.fmtHours(globalStats.hours)}</div>
-                                </div>
-                                <div className="bg-orange-50 px-5 py-3 rounded-xl border border-orange-100 text-center">
-                                    <div className="text-[9px] font-bold text-orange-500 uppercase tracking-widest mb-0.5">HS 25%</div>
-                                    <div className="text-xl font-black text-orange-600">{Utils.fmtHours(globalStats.h25)}</div>
-                                </div>
-                                <div className="bg-rose-50 px-5 py-3 rounded-xl border border-rose-100 text-center">
-                                    <div className="text-[9px] font-bold text-rose-500 uppercase tracking-widest mb-0.5">HS 50%</div>
-                                    <div className="text-xl font-black text-rose-600">{Utils.fmtHours(globalStats.h50)}</div>
-                                </div>
-                                <div className="bg-slate-900 px-5 py-3 rounded-xl text-center" title="Rémunération des heures supplémentaires et majorations, avec les charges du modèle (taux 12,79 ; coefficient 1,42). Ni masse salariale complète, ni seule majoration, ni économie automatiquement réalisable.">
-                                    <div className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Coût chargé des HS</div>
-                                    <div className="text-xl font-black text-emerald-400">{Math.round(globalStats.cost).toLocaleString()} €</div>
-                                </div>
+                        <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
+                            <img src="capsotime.png" alt="CapsoTime" style={{height:'80px',width:'auto'}} />
+                            <div className="text-right"><h1 className="font-bold">Décider sur la période</h1>
+                                <p className="text-sm text-slate-600">{viewMode==='7J' ? `Calcul 7 jours · Semaine ${selectedWeek+1}` : 'Calcul 14 jours · Semaines 1 et 2'}</p>
                             </div>
                         </div>
-                        </div>
-
-                        <div className="text-xs text-slate-600 mb-4 space-y-1" aria-live="polite">
-                            <p>{importMeta ? `Données importées · ${importMeta.periodDays} jours${importMeta.periodStart ? ' à partir du lundi ' + importMeta.periodStart : ' · colonnes alignées lundi-dimanche'}` : 'Données de démonstration fictives · aucune sauvegarde automatique.'}</p>
-                            <p>Coût chargé des HS : rémunération et majorations des HS × 1,42, au taux de 12,79. Ce montant n’est pas une économie garantie.</p>
-                            <p>RÉAL. (foncé) : import considéré réalisé jusqu’au repère. PRÉV. (bleu) : import prévu après le repère. SIM (ambre) : valeur simulée, même à zéro, jamais convertie automatiquement en réalisé.</p>
-                            <p>Le curseur est un repère de lecture : navigation libre, sans effacer ni requalifier les simulations. Totaux, coûts, filtres, tri et export suivent toujours le scénario affiché. Radar : import initial, hors simulation.</p>
-                            <p>Données et simulations en mémoire uniquement, perdues au rechargement. Indicateurs globaux : tous les collaborateurs. CSV de consultation du scénario filtré, en heures décimales : ce fichier n’est pas une sauvegarde réimportable. Affichage des heures arrondi à la minute.</p>
+                        <div className="text-xs text-slate-600 mb-4 space-y-1">
+                            <p className="font-bold text-amber-900">Règles de calcul provisoires · validation conventionnelle par le porteur du projet en attente.</p>
+                            <p>{importMeta ? `Données importées · ${importMeta.periodDays} jours${importMeta.periodStart ? ' à partir du lundi '+importMeta.periodStart : ' · lundi-dimanche'} · Actualisation manuelle : ${new Date(importMeta.importedAt).toLocaleString('fr-FR')}` : 'Données de démonstration fictives · actualisation par import manuel.'}</p>
+                            <p>Les risques de durée sont distincts de la vigilance économique à 50 %. Les durées source seules ne certifient pas une affectation.</p>
                             {lastImportRefused && <p role="alert" className="text-rose-700 font-bold">Dernier import refusé : les chiffres affichés concernent les données précédentes.</p>}
                             {importError && modal !== 'PASTE' && <p role="alert" className="text-rose-700">{importError}</p>}
                         </div>
+                        <div data-testid="global-comparison" className="bg-white border rounded-xl p-4 mb-5"><Comparison before={totals.before} after={totals.after} caption="Tous les collaborateurs · Import → Scénario affiché" /></div>
+                        {viewMode==='7J' && periodDays===14 && <div className="flex gap-2 mb-4" aria-label="Semaine calculée">
+                            {[0,1].map(week=><button key={week} aria-pressed={selectedWeek===week} onClick={()=>{setSelectedWeek(week);setPivot(week*7);}} className={`px-4 py-2 border rounded-lg ${selectedWeek===week ? 'bg-indigo-600 text-white' : 'bg-white'}`}>Semaine {week+1}</button>)}
+                        </div>}
                         <div className="bg-white px-6 py-4 rounded-2xl shadow-sm border border-slate-200 mb-8 relative">
-                            <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-4 text-center">Pilotage Temporel ({viewMode})</h3>
-                            <input type="range" min="0" max={viewMode === '7J' ? 6 : 13} step="1" value={pivot} onChange={(e) => setPivot(Number(e.target.value))} className="range-slider" aria-label="Repère de lecture de la période, sans validation des simulations en réalisé" />
+                            <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-4 text-center">Repère de lecture · {dayLabel(pivot)}</h3>
+                            <input type="range" min="0" max={periodDays-1} step="1" value={pivot} onChange={(e) => navigate(Number(e.target.value))} className="range-slider" aria-label="Repère de lecture de la période, sans validation des simulations en réalisé" />
                             <div className="flex justify-between mt-2 overflow-hidden">
                                 {labels.map((d, i) => (
                                     <div key={i} className={`flex flex-col items-center transition-all duration-300 ${i === pivot ? 'opacity-100 scale-110' : 'opacity-40 scale-90'}`}>
@@ -389,18 +410,26 @@
                         </div>
 
                         <div className="flex flex-wrap gap-2 mb-4">
-                            {[{ k: 'ALL', l: 'TOUS', c: 'bg-white text-slate-600 border-slate-200' }, { k: 'GREEN', l: 'VERT', c: 'bg-emerald-500 text-white border-emerald-600' }, { k: 'ORANGE', l: 'ORANGE', c: 'bg-orange-500 text-white border-orange-600' }, { k: 'RED', l: 'ROUGE', c: 'bg-rose-600 text-white border-rose-700' }].map(f => (
-                                <button key={f.k} onClick={() => toggleFilter(f.k)} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase transition border ${filters.includes(f.k) ? 'ring-2 ring-offset-1 ring-indigo-500 ' + f.c : 'hover:opacity-80 ' + f.c} ${filters.includes(f.k) ? 'shadow-sm' : 'opacity-60 grayscale'}`}>{f.l}</button>
+                            {[{k:'ALL',l:'TOUS'},{k:'OVER48',l:'48 h dépassées'},{k:'HS50',l:'HS 50 %'},{k:'HS25',l:'HS 25 % seules'},{k:'NONE',l:'Sans HS'}].map(f => (
+                                <button key={f.k} aria-pressed={filters.includes(f.k)} onClick={()=>toggleFilter(f.k)} className={`px-4 py-2 rounded-full text-xs border ${filters.includes(f.k) ? 'bg-slate-800 text-white' : 'bg-white text-slate-700'}`}>{f.l} ({ranked.filter(row=>Pilotage.matches(row.stats,f.k)).length})</button>
                             ))}
                         </div>
 
                         <div className="space-y-1">
                             {displayAgents.length === 0 && <div className="text-center py-12 text-slate-400 border-2 border-dashed rounded-xl">Aucune donnée</div>}
                             {displayAgents.map(agent => (
-                                <AgentCard key={agent.id} agent={agent} pivot={pivot} viewMode={viewMode} config={config} onEdit={handleEdit} />
+                                <AgentCard key={agent.id} agent={agent} pivot={pivot} viewMode={viewMode} selectedWeek={selectedWeek} config={config} onEdit={handleEdit} />
                             ))}
                         </div>
                     </div>
+
+                    <div className="max-w-7xl mx-auto px-4 pb-6 text-xs text-slate-500 space-y-1">
+                        <p>Tri : volume hebdomadaire &gt; 48 h, puis HS 50 %, puis HS 25 %. Une HS à 50 % ne démontre pas une perte de marge.</p>
+                        <p>RÉAL. : import jusqu’au repère ; PRÉV. : import après le repère ; SIM : simulation explicite. Le curseur ne valide aucun réalisé et conserve toutes les SIM.</p>
+                        <p>Coût chargé des HS : rémunération et majorations des HS × 1,42, au taux de 12,79 €/h. Ce montant n’est ni une masse salariale complète ni une marge.</p>
+                        <p>Données et simulations en mémoire uniquement, perdues au rechargement. CSV de consultation du scénario filtré, non réimportable. Heures affichées à la minute ; coûts au centime.</p>
+                    </div>
+                    {editedAgent && <SimulationDialog key={`${editing.id}-${editing.dayIndex}`} agent={editedAgent} dayIndex={editing.dayIndex} viewMode={viewMode} selectedWeek={selectedWeek} config={config} onApply={handleApply} onClose={()=>setEditing(null)} />}
 
                     {modal === 'PASTE' && (
                         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">

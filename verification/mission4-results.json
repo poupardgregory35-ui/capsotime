@@ -1,0 +1,174 @@
+{
+  "date": "2026-11-12",
+  "branch": "fix/fiabilisation-capsotime",
+  "headUnchanged": "b78cc19cb3703fcc866fd0566e20ee523ce92e69",
+  "workingTreeChangesNotCommitted": true,
+  "unitTests": {
+    "Europe/Paris": {
+      "passed": 73,
+      "failed": 0
+    },
+    "UTC": {
+      "passed": 73,
+      "failed": 0
+    }
+  },
+  "engineDifferentialComparisonsPerRun": 1000,
+  "browser": {
+    "passed": 28,
+    "pageErrors": [],
+    "externalRequests": [],
+    "runtime": {
+      "chromiumSandbox": true,
+      "tlsBypass": false,
+      "playwright": "1.62.1",
+      "react": "18.3.1",
+      "babel": "8.1.2",
+      "completeDurationsRequired": true,
+      "pdfjs": "6.5.438"
+    },
+    "checks": [
+      {
+        "name": "démo interactive, régime entreprise et règles provisoires visibles",
+        "status": "passed"
+      },
+      {
+        "name": "49/0 auparavant vert : visible dans les deux filtres, placé avant 84h sans HS50",
+        "status": "passed"
+      },
+      {
+        "name": "simulation exacte 2h15, aperçu immédiat sans application puis annulation",
+        "status": "passed"
+      },
+      {
+        "name": "simulation précise appliquée : même résultat dans fiche et consolidation",
+        "status": "passed"
+      },
+      {
+        "name": "validation, raccourcis ±2h, clavier et maintien du foyer",
+        "status": "passed"
+      },
+      {
+        "name": "SIM conservée sur 14 repères aller/retour : coûts, filtres, tri, CSV invariants",
+        "status": "passed"
+      },
+      {
+        "name": "SIM zéro et identique à l’import, conservée au passage du repère",
+        "status": "passed"
+      },
+      {
+        "name": "bonne semaine S2 : 45h et 2 HS50, simulation S2 et export cohérents",
+        "status": "passed"
+      },
+      {
+        "name": "repli 48/30 → 50/30 : coût intégral 372,32€ annoncé avant application",
+        "status": "passed"
+      },
+      {
+        "name": "HS25 flexibilité sans alarme50 et filtres cumulables",
+        "status": "passed"
+      },
+      {
+        "name": "décimales françaises, en-tête et matricule",
+        "status": "passed"
+      },
+      {
+        "name": "import invalide refusé atomiquement",
+        "status": "passed"
+      },
+      {
+        "name": "cellule vide signalée et jamais acceptée implicitement",
+        "status": "passed"
+      },
+      {
+        "name": "homonymes sans matricule bloqués",
+        "status": "passed"
+      },
+      {
+        "name": "homonymes avec matricules séparés",
+        "status": "passed"
+      },
+      {
+        "name": "filtre réduit les fiches, sans modifier les totaux de tous les collaborateurs",
+        "status": "passed"
+      },
+      {
+        "name": "CSV téléchargé : décimales, quoting et formule neutralisée",
+        "status": "passed"
+      },
+      {
+        "name": "réimport de consultation refusé sans altération",
+        "status": "passed"
+      },
+      {
+        "name": "PDF valide : extraction locale avec PDF.js maintenu",
+        "status": "passed"
+      },
+      {
+        "name": "signature PDF invalide expliquée",
+        "status": "passed"
+      },
+      {
+        "name": "PDF endommagé intercepté par PDF.js",
+        "status": "passed"
+      },
+      {
+        "name": "PDF sans texte refusé sans OCR",
+        "status": "passed"
+      },
+      {
+        "name": "PDF partiellement sans texte refusé atomiquement",
+        "status": "passed"
+      },
+      {
+        "name": "limite de 25 pages appliquée",
+        "status": "passed"
+      },
+      {
+        "name": "limite de 10 Mio appliquée avant extraction",
+        "status": "passed"
+      },
+      {
+        "name": "import de 7 jours et vue 14 jours protégée",
+        "status": "passed"
+      },
+      {
+        "name": "rechargement et effacement, limite de mémoire explicite",
+        "status": "passed"
+      },
+      {
+        "name": "captures ordinateur/mobile, cellules lisibles et absence de fuite réseau",
+        "status": "passed"
+      }
+    ]
+  },
+  "standalone": {
+    "status": "passed",
+    "checks": [
+      "Chargement monofichier HTTP sans autre ressource",
+      "Saisie et aperçu exacts",
+      "Application et conservation SIM",
+      "Import CSV atomique dans le fichier autonome",
+      "Aucune requête réseau ou erreur JavaScript"
+    ],
+    "errors": [],
+    "external": [],
+    "limitation": "Ouverture file:// bloquée par la politique du navigateur ; autonomie vérifiée en HTTP local, toute autre requête bloquée."
+  },
+  "vendorResourcesVerified": 13,
+  "protectedFilesUnchanged": {
+    "lib/core.js": true,
+    "lib/pdf-import.js": true,
+    "tests/core.test.cjs": true,
+    "tests/fixtures/baseline-core.cjs": true,
+    "AUDIT_METIER_CAPSOTIME.md": true
+  },
+  "conventionalValidation": "Pending explicit project-owner decision; formulas and parameters unchanged",
+  "limits": [
+    "Manual imports; no real-time integration",
+    "In-memory data; no persistence",
+    "Standalone PDF requires full folder version over HTTP",
+    "Direct file:// opening blocked by browser policy; standalone verified over HTTP without auxiliary network requests",
+    "No live regulator observation or legal validation"
+  ]
+}

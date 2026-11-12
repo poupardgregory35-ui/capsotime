@@ -1,5 +1,9 @@
 # CapsoTime — prototype fiabilisé
 
+**Mission 4 publiée pour examen, sans déploiement :** [guide d’essai](PUBLICATION_MISSION4.md) · [télécharger le prototype HTML autonome](https://github.com/poupardgregory35-ui/capsotime/raw/refs/heads/fix/fiabilisation-capsotime/prototype/CapsoTime_Prototype.html) · [compte rendu](COMPTE_RENDU_MISSION4.md) · [tableau de validation métier](VALIDATION_METIER_REGLES.md). Le monofichier permet la démo et le collage Excel/CSV ; la version complète ci-dessous conserve l’import PDF. GitHub met les fichiers à disposition sans exécuter l’application.
+
+![Aperçu de la simulation avec comparaison avant/après](prototype/avant-apres.png)
+
 Application locale dans le navigateur, sans backend, compte, base de données ou appel d’IA. Les données et simulations restent en mémoire : un rechargement les perd. Le CSV est un export de consultation, pas une sauvegarde.
 
 ## Exécution locale
@@ -69,13 +73,13 @@ Les fonctions `calcWeekCost` et `analyze`, ainsi que leurs paramètres, sont con
 
 Le libellé **Coût chargé des HS** décrit la rémunération complète des HS avec leurs majorations et le coefficient de charges du modèle. Il ne désigne ni la seule majoration, ni la masse salariale complète, ni une économie automatiquement réalisable. Les seuils, la base 35h/78h et la branche de repli après 48h ne sont pas réinterprétés.
 
-Le radar est explicitement celui de l’**import initial**, hors simulation. Le tri, les fiches, filtres et export partagent la même fonction de scénario. Les indicateurs globaux portent sur tous les collaborateurs ; le CSV porte sur les fiches filtrées.
+Le radar d’import a été retiré du parcours principal en mission 4 : les alertes nommées, filtres et tri suivent le scénario affiché. Le volume hebdomadaire >48h et les HS à 50 % sont deux signaux distincts ; les HS à 25 % constituent une zone de flexibilité. Le tri place les volumes >48h en premier, puis les HS50, puis les HS25. Les fiches et export partagent la même fonction de scénario. Les indicateurs globaux portent sur tous les collaborateurs ; le CSV porte sur les fiches filtrées.
 
 **Décision du propriétaire appliquée :** les simulations restent visibles et marquées **SIM** sur toute la période, quel que soit le curseur. Celui-ci reste libre ; il n’efface aucune modification et ne transforme jamais une simulation en réalisé. Les simulations conservent leur statut même à zéro ou à une valeur identique à l’import initial, grâce à un marquage explicite indépendant de l’écart numérique.
 
-Les cellules distinguent **RÉAL.** (import considéré réalisé selon le repère), **PRÉV.** (import prévu après le repère) et **SIM** (simulation, en ambre). Le repère ne constitue pas une validation de réalisation. Une cellule SIM reste modifiable même lorsque le repère l’a dépassée ; sa valeur importée reste intacte et est indiquée dans l’infobulle. Le clic conserve le cycle de durées existant. Changer de vue 7/14 jours conserve aussi les simulations hors de la vue courante.
+Les cellules distinguent **RÉAL.** (import considéré réalisé selon le repère), **PRÉV.** (import prévu après le repère) et **SIM** (simulation, en ambre). Le repère ne constitue pas une validation de réalisation. Une cellule SIM reste modifiable même lorsque le repère l’a dépassée ; sa valeur importée reste intacte et est indiquée dans l’infobulle. Le clic ouvre une saisie précise (HH:MM ou heures décimales), avec raccourcis ±2h, aperçu immédiat avant/après, application explicite et annulation sans effet. Zéro et une valeur égale à l’import restent des simulations explicites. Changer de vue 7/14 jours conserve aussi les simulations hors de la vue courante.
 
-Une seule fonction de scénario fournit les valeurs aux totaux, HS, coûts, filtres, tri et CSV. Le curseur ne change pas ces montants à vue et scénario constants. Les formules et le régime 7/14 jours restent ceux du moteur historique.
+Une seule fonction de scénario fournit les valeurs aux totaux, HS, coûts, filtres, tri et CSV. Le curseur ne change pas ces montants à vue et scénario constants. Les formules restent celles du moteur historique. Le régime entreprise 7/14 jours est explicite. En 7 jours, sélectionner Semaine 1 ou Semaine 2 choisit les sept bonnes durées pour les compteurs, coûts, alertes et CSV. Le curseur peut parcourir les quatorze jours et sélectionne la semaine correspondante ; il ne supprime aucune SIM. La comparaison globale Import → Scénario concerne tous les collaborateurs, même sous filtre ; celle de la fenêtre de simulation compare le scénario actuel à la proposition avant application.
 
 Une période importée de 7 jours ne permet pas d’activer la vue 14 jours : une seconde semaine inconnue ne doit pas être assimilée à zéro. Une période importée de 14 jours conserve les vues 7/14 existantes.
 
@@ -90,8 +94,8 @@ L’export est **volontairement non réimportable** : la présence de l’en-tê
 Noyau : Node 20+ ; exécuté pendant la mission avec Node 24.22.1.
 
 ```sh
-TZ=Europe/Paris node --test tests/core.test.cjs
-TZ=UTC node --test tests/core.test.cjs
+TZ=Europe/Paris npm test
+TZ=UTC npm test
 node scripts/verify-vendor.cjs
 ```
 
@@ -116,3 +120,7 @@ React, Babel et le compilateur Tailwind historiques sont conservés pour éviter
 L’extraction PDF.js 6.5.438 utilise `isEvalSupported:false`, XFA désactivé et des ressources locales. Les tests ne sont pas un audit de sécurité exhaustif ni une garantie d’absence de toute vulnérabilité future. Les bibliothèques devront rester suivies.
 
 Aucun déploiement de production, PR ou fusion n’est réalisé par cette mission.
+
+## Livraison de la mission 4
+
+`COMPTE_RENDU_MISSION4.md` décrit les changements et les parcours à essayer. `VALIDATION_METIER_REGLES.md` contient les sources, comparaisons et décisions attendues du porteur. Les calculs portent le statut provisoire dans le prototype. Le rapport historique `AUDIT_METIER_CAPSOTIME.md` reste intact. L’actualisation se fait par import manuel, sans connexion temps réel ni persistance ajoutée.
