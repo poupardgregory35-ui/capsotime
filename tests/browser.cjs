@@ -62,7 +62,7 @@ let browser;
   await page.getByRole('dialog').waitFor({state:'hidden'});
  };
  const assertNoFinance=async()=>{
-  assert.doesNotMatch(await page.locator('body').innerText(),/€|Coût chargé|Coût HS|Coût import|Coût scénario/);
+  assert.doesNotMatch(await page.locator('body').innerText(),/€|Coût chargé|Coût HS|Coût import|Coût scénario|Paramètres économiques|Dont majorations chargées/);
   assert.equal(await page.getByRole('tab',{name:'Pilotage économique',exact:true}).count(),0);
   assert.equal(await page.getByTestId('economic-view').count(),0);
  };
@@ -75,9 +75,9 @@ let browser;
  const filter=label=>page.getByRole('button',{name:new RegExp('^'+label+' \\(')});
  const globalText=()=>page.getByTestId('global-comparison').innerText();
  await page.goto(origin,{waitUntil:'networkidle'});
- await check('démo interactive, régime entreprise et règles provisoires visibles',async()=>{
+ await check('démo interactive, régime entreprise et statut de la validation des règles',async()=>{
   assert.equal(await page.getByTestId('agent-card').count(),5);
-  assert.match(await page.getByText(/Règles de calcul provisoires/).textContent(),/porteur du projet/);
+  assert.match(await page.getByText(/Seuils de simulation validés/).textContent(),/porteur du projet.*conditions de repos/);
   assert.match(await globalText(),/Avant/);assert.match(await globalText(),/Après/);
   result.runtime.react=await page.evaluate(()=>React.version);result.runtime.babel=await page.evaluate(()=>Babel.version);
   await page.screenshot({path:path.join(output,'desktop.png'),fullPage:true});
@@ -153,10 +153,10 @@ let browser;
   await page.getByRole('slider').fill('13');assert.match(await card('Semaine cible').textContent(),/47h15/);
   await page.getByRole('button',{name:'14 JOURS',exact:true}).click();assert.match(await card('Semaine cible').locator('button[data-day-index="12"]').textContent(),/SIM2h15/);
  });
- await check('repli 48/30 → 50/30 : coût intégral 372,32€ annoncé avant application',async()=>{
+ await check('repli 48/30 → 50/30 : coûts 181,62 € et 372,32 €, écart 190,70 €',async()=>{
   await importText(source(row('F','Bascule',[10,10,10,10,8,0,0,10,10,10])));
   await card('Bascule').locator('button[data-day-index="5"]').click();await page.getByRole('button',{name:'+2 h',exact:true}).click();
-  assert.match(await page.getByRole('dialog').textContent(),/372,32/);assert.match(await page.getByRole('dialog').textContent(),/Changement de branche/);
+  assert.match(await page.getByRole('dialog').textContent(),/181,62.*372,32.*190,70/);assert.match(await page.getByRole('dialog').textContent(),/Changement de branche/);
   await page.getByRole('button',{name:'Appliquer la simulation',exact:true}).click();assert.match(await globalText(),/372,32/);assert.match(await card('Bascule').textContent(),/Repli du modèle/);
  });
  await check('HS25 flexibilité sans alarme50 et filtres cumulables',async()=>{
@@ -291,14 +291,14 @@ let browser;
   assert.match(await card('Alpha').textContent(),/45h00/);await page.getByRole('tab',{name:'Pilotage économique',exact:true}).click();
   assert.match(await page.getByTestId('economic-comparison').textContent(),/236,10/);
   await page.getByRole('button',{name:'14 JOURS',exact:true}).click();
-  assert.match(await page.getByTestId('economic-comparison').textContent(),/126h00/);assert.match(await page.getByTestId('economic-comparison').textContent(),/186,16/);
-  await page.getByRole('tab',{name:'Régulation',exact:true}).click();assert.match(await card('Alpha').textContent(),/HS 50 % : 1h00/);
+  assert.match(await page.getByTestId('economic-comparison').textContent(),/126h00/);assert.match(await page.getByTestId('economic-comparison').textContent(),/363,24/);
+  await page.getByRole('tab',{name:'Régulation',exact:true}).click();assert.match(await card('Alpha').textContent(),/HS 50 % : 0h00/);
  });
  await check('Reset depuis l’onglet économique : consolidation recalculée immédiatement',async()=>{
   await page.getByRole('slider').fill('0');await edit('Alpha',5,'2');await page.getByRole('tab',{name:'Pilotage économique',exact:true}).click();
-  assert.match(await page.getByTestId('economic-comparison').textContent(),/240,64/);
+  assert.match(await page.getByTestId('economic-comparison').textContent(),/417,72/);
   await page.getByRole('button',{name:'Reset simulations',exact:true}).click();
-  assert.match(await page.getByTestId('economic-comparison').textContent(),/186,16/);assert.doesNotMatch(await page.getByTestId('economic-comparison').textContent(),/240,64/);
+  assert.match(await page.getByTestId('economic-comparison').textContent(),/363,24/);assert.doesNotMatch(await page.getByTestId('economic-comparison').textContent(),/417,72/);
   assert.match(await page.getByTestId('simulation-count').textContent(),/0 journée/);await page.getByRole('tab',{name:'Régulation',exact:true}).click();
  });
  await check('aucun stockage persistant, session et simulations absentes après rechargement',async()=>{
@@ -330,6 +330,79 @@ let browser;
   await page.getByRole('dialog').waitFor({state:'hidden'});assert.match(await cell.textContent(),/SIM6h00/);
   await page.getByRole('tab',{name:'Pilotage économique',exact:true}).focus();await page.keyboard.press('Enter');assert.equal(await page.getByTestId('economic-view').count(),1);
   await page.getByRole('button',{name:'Quitter Direction',exact:true}).focus();await page.keyboard.press('Enter');await assertNoFinance();
+  assert.deepEqual(result.externalRequests,[]);assert.deepEqual(result.pageErrors,[]);
+ });
+ await check('barème Direction : validation de la saisie et coûts cohérents sur deux salariés',async()=>{
+  await importText(source(
+   row('A','Fraction',[10,10,10,10,3,0,0,10,10,10,10,'03:15']),
+   row('B','Quatorzaine',[10,10,10,7,0,0,0,10,10,10,7])
+  ));
+  await assertNoFinance();
+  await enterDirection();
+  await page.getByRole('tab',{name:'Pilotage économique',exact:true}).click();
+  const comparison=page.getByTestId('economic-comparison');
+  const cost=comparison.getByRole('row',{name:/Coût chargé estimé des HS/});
+  const premium=comparison.getByRole('row',{name:/Dont majorations chargées/});
+  const form=page.getByRole('form',{name:'Paramètres économiques'});
+  const applied=page.getByTestId('applied-economic-settings');
+  const apply=form.getByRole('button',{name:'Appliquer les paramètres'});
+  assert.match(await cost.textContent(),/460,86/);
+  assert.match(await applied.textContent(),/12,79.*1,42.*non renseignée/);
+  await form.getByLabel('Taux horaire brut (€)',{exact:true}).fill('0');
+  assert.equal(await apply.isDisabled(),true);
+  assert.match(await form.getByRole('alert').textContent(),/strictement positifs/);
+  await form.getByLabel('Taux horaire brut (€)',{exact:true}).fill('16');
+  await form.getByLabel('Coefficient de charges patronales',{exact:true}).fill('1,25');
+  await form.getByLabel('Date d’effet',{exact:true}).fill('2026-12-01');
+  assert.match(await cost.textContent(),/460,86/);
+  await apply.click();
+  assert.equal(await applied.locator('time').getAttribute('datetime'),'2026-12-01');
+  assert.match(await applied.textContent(),/16.*1,25.*01\/12\/2026/);
+  assert.match(await cost.textContent(),/507,50.*507,50/);
+  assert.match(await premium.textContent(),/102,50.*102,50/);
+  const table=page.getByTestId('economic-details');
+  assert.match(await table.getByRole('row',{name:/Fraction/}).textContent(),/16h00.*0h15.*407,50/);
+  assert.match(await table.getByRole('row',{name:/Quatorzaine/}).textContent(),/4h00.*100,00/);
+  await table.getByRole('button',{name:/Fraction/}).click();
+  assert.match(await card('Fraction').textContent(),/407,50.*82,50/);
+  await card('Fraction').locator('button[data-day-index="5"]').click();
+  await page.getByLabel('Durée simulée',{exact:true}).fill('00:15');
+  const dialog=page.getByRole('dialog');
+  assert.match(await dialog.getByRole('row',{name:/Coût chargé estimé des HS/}).textContent(),/407,50.*415,00.*7,50/);
+  assert.match(await dialog.getByRole('row',{name:/Dont majorations chargées/}).textContent(),/82,50.*85,00.*2,50/);
+  await dialog.getByRole('button',{name:'Appliquer la simulation'}).click();
+  assert.match(await globalText(),/515,00/);
+  await page.getByRole('tab',{name:'Pilotage économique',exact:true}).click();
+  assert.match(await cost.textContent(),/507,50.*515,00/);
+  await page.getByRole('button',{name:'Reset simulations',exact:true}).click();
+  assert.match(await cost.textContent(),/507,50.*507,50/);
+  assert.equal(await applied.locator('time').getAttribute('datetime'),'2026-12-01');
+ });
+ await check('barème de session préservé à l’actualisation, masqué en Régulation et réinitialisé au rechargement',async()=>{
+  const economicTab=page.getByRole('tab',{name:'Pilotage économique',exact:true});
+  await page.getByRole('tab',{name:'Régulation',exact:true}).click();
+  await importText(source(row('Q','Nouvel import',[10,10,10,7,0,0,0,10,10,10,7])));
+  await economicTab.click();
+  const applied=page.getByTestId('applied-economic-settings');
+  assert.equal(await applied.locator('time').getAttribute('datetime'),'2026-12-01');
+  assert.match(await page.getByTestId('economic-comparison').textContent(),/100,00/);
+  await page.getByRole('button',{name:'Quitter Direction',exact:true}).click();
+  await assertNoFinance();
+  await enterDirection();await economicTab.click();
+  assert.equal(await applied.locator('time').getAttribute('datetime'),'2026-12-01');
+  await page.reload({waitUntil:'networkidle'});await assertNoFinance();
+  await enterDirection();await economicTab.click();
+  assert.match(await applied.textContent(),/12,79.*1,42.*non renseignée/);
+  assert.deepEqual(result.externalRequests,[]);assert.deepEqual(result.pageErrors,[]);
+ });
+ await check('écart monétaire arrondi après calcul à pleine précision',async()=>{
+  await page.getByRole('tab',{name:'Régulation',exact:true}).click();
+  await importText('Matricule;Nom;LUN;MAR;MER;JEU;VEN;SAM;DIM\nR;Arrondi;10;10;10;10;3;0;0',7);
+  await card('Arrondi').locator('button[data-day-index="5"]').click();
+  await page.getByLabel('Durée simulée',{exact:true}).fill('2');
+  const cost=page.getByRole('dialog').getByRole('row',{name:/Coût chargé estimé des HS/});
+  assert.match(await cost.textContent(),/181,62.*236,10.*54,49/);
+  await page.keyboard.press('Escape');
   assert.deepEqual(result.externalRequests,[]);assert.deepEqual(result.pageErrors,[]);
  });
  result.status='passed';console.log(result.checks.length+' contrôles navigateur réussis.');

@@ -66,28 +66,84 @@ test('export consultation reconnu et refusé en réimport',()=>{
 test('séparateur ambigu refusé plutôt que deviné',()=>{const r=parse('Alice,7,5,0,0,0,0,0,0');assert.equal(r.canImport,false);});
 test('limite de texte contrôlée avant parsing',()=>{const r=parse('x'.repeat(2_000_001));assert.equal(r.canImport,false);assert.ok(r.errors.some(e=>e.code==='LIMIT'));});
 
-// Caractérisation du code audité. Ces attentes ne valident pas le droit applicable.
-for(const [hours,h25,h50] of [[0,0,0],[35,0,0],[39,4,0],[43,8,0],[44,8,1]]){
- test(`caractérisation conventionnelle existante 7J : ${hours}h`,()=>{
-  const r=core.analyze(week(hours),'7J',core.DEFAULT_CONFIG);assert.equal(r.h25,h25);assert.equal(r.h50,h50);assert.ok(Math.abs(r.cost-(h25*1.25+h50*1.5)*12.79*1.42)<1e-9);
+// Règles de simulation validées pour le profil de la mission 6.
+const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} ≠ ${expected}`);
+function assertOvertime(result, h25, h50) {
+ assert.equal(result.h25,h25);
+ assert.equal(result.h50,h50);
+ close(result.cost,(h25*1.25+h50*1.5)*12.79*1.42);
+ close(result.premiumCost,(h25*.25+h50*.5)*12.79*1.42);
+}
+for(const [hours,h25,h50] of [[0,0,0],[35,0,0],[35.25,.25,0],[39,4,0],[43,8,0],[43.25,8,.25],[44,8,1],[48,8,5],[49,8,6]]){
+ test(`règle métier 7J : ${hours} h`,()=>{
+  assertOvertime(core.analyze(week(hours),'7J'),h25,h50);
  });
 }
-for(const [a,b,h25,h50] of [[39,39,0,0],[43,42,7,0],[43,43,7,1],[48,30,0,0],[49,29,8,6]]){
- test(`caractérisation conventionnelle existante 14J : ${a}/${b}`,()=>{
-  const r=core.analyze(week(a,b),'14J',core.DEFAULT_CONFIG);assert.equal(r.h25,h25);assert.equal(r.h50,h50);assert.ok(Math.abs(r.cost-(h25*1.25+h50*1.5)*12.79*1.42)<1e-9);
+for(const [a,b,h25,h50] of [[35,35,0,0],[35,35.25,.25,0],[37,37,4,0],[39,39,8,0],[43,42,15,0],[43,43,16,0],[43,43.25,16,.25],[45,45,16,4],[48,48,16,10],[48,30,8,0],[49,29,8,6],[38,48.25,11,5.25]]){
+ test(`règle métier 14J : ${a} h / ${b} h`,()=>{
+  assertOvertime(core.analyze(week(a,b),'14J'),h25,h50);
  });
 }
-test('caractérisation des frontières de couleur existantes',()=>{
+test('frontières des couleurs et seuils 14J actualisés',()=>{
  assert.deepEqual([39,43,43.01].map(h=>core.analyze(week(h),'7J',core.DEFAULT_CONFIG).status),['ORANGE','ORANGE','RED']);
- assert.deepEqual([78,85,85.01].map(h=>core.analyze(week(h/2,h/2),'14J',core.DEFAULT_CONFIG).status),['ORANGE','ORANGE','RED']);
+ assert.deepEqual([69.99,70,86,86.01].map(h=>core.analyze(week(h/2,h/2),'14J',core.DEFAULT_CONFIG).status),['GREEN','ORANGE','ORANGE','RED']);
 });
-test('moteur et paramètres identiques au commit audité',()=>{
- assert.deepEqual(plain(core.DEFAULT_CONFIG),plain(baseline.DEFAULT_CONFIG));
- for(const name of ['calcWeekCost','analyze']) assert.equal(core[name].toString().replace(/\s/g,''),baseline[name].toString().replace(/\s/g,''));
+test('1 000 comparaisons déterministes : semaine et repli historiques, barème 14J corrigé',()=>{
+ assert.equal(core.DEFAULT_CONFIG.RATE,baseline.DEFAULT_CONFIG.RATE);
+ assert.equal(core.DEFAULT_CONFIG.CHARGES,baseline.DEFAULT_CONFIG.CHARGES);
+ const compare = (actual, expected, keys) => keys.forEach(key => close(actual[key],expected[key]));
  let seed=1752;
  for(let i=0;i<500;i++){
-  const hours=Array.from({length:14},()=>{seed=(seed*1664525+1013904223)>>>0;return (seed%900)/60;});
-  for(const mode of ['7J','14J'])assert.deepEqual(plain(core.analyze(hours,mode,core.DEFAULT_CONFIG)),plain(baseline.analyze(hours,mode,baseline.DEFAULT_CONFIG)));
+  const minutes=Array.from({length:14},()=>{seed=(seed*1664525+1013904223)>>>0;return seed%900;});
+  const hours=minutes.map(n=>n/60);
+  const weekly=core.analyze(hours,'7J');
+  const oldWeekly=baseline.analyze(hours,'7J',baseline.DEFAULT_CONFIG);
+  compare(weekly,oldWeekly,['total','h25','h50','cost']);
+  assert.equal(weekly.status,oldWeekly.status);
+  const fortnight=core.analyze(hours,'14J');
+  const oldFortnight=baseline.analyze(hours,'14J',baseline.DEFAULT_CONFIG);
+  const first=minutes.slice(0,7).reduce((a,b)=>a+b,0);
+  const second=minutes.slice(7,14).reduce((a,b)=>a+b,0);
+  close(fortnight.total,oldFortnight.total);
+  if(first>48*60 || second>48*60) compare(fortnight,oldFortnight,['h25','h50','cost']);
+  else {
+   const h25=Math.max(0,Math.min(first+second-70*60,16*60))/60;
+   const h50=Math.max(0,first+second-86*60)/60;
+   close(fortnight.h25,h25);
+   close(fortnight.h50,h50);
+   close(fortnight.cost,(h25*1.25+h50*1.5)*12.79*1.42);
+  }
+ }
+});
+test('48 h composées de fractions restent au seuil strict',()=>{
+ const schedule=[6.66,6.28,8.8,9.55,7.11,8.88,.72,30,0,0,0,0,0,0];
+ assert.equal(core.sumHours(schedule.slice(0,7)),48);
+ assertOvertime(core.analyze(schedule,'14J'),8,0);
+ schedule[0]+=.01;
+ const above=core.analyze(schedule,'14J');
+ assert.equal(above.h25,8);
+ close(above.h50,5.01);
+});
+test('paramètres économiques modifiables : virgule, date et coûts non arrondis',()=>{
+ const update=core.parseEconomicParameters({rate:'16,00',charges:'1.25',effectiveDate:'2028-02-29'});
+ assert.deepEqual(update,{RATE:16,CHARGES:1.25,EFFECTIVE_DATE:'2028-02-29'});
+ const config={...core.DEFAULT_CONFIG,...update};
+ for(const [durations,mode] of [[week(43.25),'7J'],[week(43,43.25),'14J'],[week(49,43.25),'14J']]){
+  const current=core.analyze(durations,mode,config);
+  const original=core.analyze(durations,mode);
+  assert.deepEqual([current.h25,current.h50],[original.h25,original.h50]);
+  close(current.cost,(current.h25*1.25+current.h50*1.5)*20);
+  close(current.premiumCost,(current.h25*.25+current.h50*.5)*20);
+ }
+ const result=core.analyze(week(43.25),'7J',config);
+ assert.equal(result.cost,207.5);
+ assert.equal(result.premiumCost,42.5);
+});
+test('saisie économique invalide refusée sans valeur partielle',()=>{
+ const defaults={rate:'12,79',charges:'1,42',effectiveDate:''};
+ assert.deepEqual(core.parseEconomicParameters(defaults),{RATE:12.79,CHARGES:1.42,EFFECTIVE_DATE:''});
+ for(const invalid of [{rate:''},{rate:'12€'},{rate:'0'},{charges:'-1'},{charges:'Infinity'},{rate:'1e300',charges:'1e300'},{effectiveDate:'2026-02-29'},{effectiveDate:'01/03/2026'}]){
+  assert.equal(core.parseEconomicParameters({...defaults,...invalid}),null);
  }
 });
 test('CSV quoted conserve les séparateurs dans un nom',()=>{
@@ -139,8 +195,8 @@ test('projection financière correspond au scénario affiché pour chaque curseu
   const displayed=core.scenarioSchedule(item,pivot);
   assert.deepEqual(displayed,[9,9,9,8,8,5,0,9,9,8,8,8,0,0]);
   const fortnight=core.analyze(displayed,'14J',core.DEFAULT_CONFIG);
-  assert.deepEqual({total:fortnight.total,h25:fortnight.h25,h50:fortnight.h50,status:fortnight.status},{total:90,h25:7,h50:5,status:'RED'});
-  assert.ok(Math.abs(fortnight.cost-295.12925)<1e-8);
+  assert.deepEqual({total:fortnight.total,h25:fortnight.h25,h50:fortnight.h50,status:fortnight.status},{total:90,h25:16,h50:4,status:'RED'});
+  assert.ok(Math.abs(fortnight.cost-472.2068)<1e-8);
   const weekly=core.analyze(displayed,'7J',core.DEFAULT_CONFIG);
   assert.equal(weekly.total,48);assert.ok(Math.abs(weekly.cost-317.8315)<1e-8);
  }

@@ -1,16 +1,18 @@
 # CapsoTime — prototype fiabilisé
 
-**Mission 5 — Régulation et Direction, sans déploiement :** [guide d’essai](GUIDE_ESSAI_MISSION5.md) · [télécharger le prototype HTML autonome](https://github.com/poupardgregory35-ui/capsotime/raw/refs/heads/fix/fiabilisation-capsotime/prototype/CapsoTime_Prototype.html) · [compte rendu](COMPTE_RENDU_MISSION5.md) · [tableau de validation métier](VALIDATION_METIER_REGLES.md). Le monofichier permet la démo et le collage Excel/CSV ; la version complète ci-dessous conserve l’import PDF. GitHub met les fichiers à disposition sans exécuter l’application.
+**Mission 6.** La [passation](PASSATION_CAPSOTIME.md), les [règles métier](VALIDATION_METIER_REGLES.md) et le [rapport de vérification](RAPPORT_VERIFICATION_MISSION6.md) accompagnent la version d’essai. Le [prototype HTML autonome](https://github.com/poupardgregory35-ui/capsotime/raw/refs/heads/fix/capsotime-mission-6/prototype/CapsoTime_Prototype.html) permet la démo et le collage Excel/CSV. La version complète utilise l’import PDF en HTTP local.
 
 ![Régulation sur PC : heures et risques, sans finance](prototype/regulation.png)
 
-Application locale dans le navigateur, sans backend, compte, base de données ou appel d’IA. Les données et simulations restent en mémoire : un rechargement les perd. Le CSV est un export de consultation, pas une sauvegarde.
+Application locale dans le navigateur, sans backend, compte, base de données ou appel d’IA. Les données, simulations et paramètres économiques restent en mémoire. Un rechargement rétablit la démo avec les paramètres initiaux. Le CSV est un export de consultation dont le réimport est bloqué.
 
-## Régulation et Direction — mission 5
+## Régulation et Direction
 
 L’usage PC au clavier et à la souris est la référence de conception et de validation. La Régulation masque les montants financiers. **Direction**, code public **`CAPSO-DEMO`**, ajoute les estimations et l’onglet économique dans la même application. Ce contrôle dans le navigateur n’est pas une sécurité réelle et ne protège pas les données. Le fournisseur d’accès asynchrone de `lib/access.js` est remplaçable via `App({accessProvider})` ; une future authentification sécurisée devra vérifier identité, session et autorisation des données côté serveur. Aucun backend d’authentification n’est fourni par ce prototype.
 
 **Reset simulations** annule toutes les modifications sans effacer la référence importée. **Actualiser les données** est un nouvel import manuel : seules des données valides remplacent la référence et effacent les SIM. L’heure de dernière actualisation s’affiche en heure de Paris. Un import de 14 jours conserve le régime choisi ; une source limitée à 7 jours ne permet que le calcul 7 jours. Aucun connecteur ERP opérationnel n’est annoncé. Le format source actuel ne transmet pas de statut de validation ERP ; le repère de lecture ne le remplace pas.
+
+Dans **Direction → Pilotage économique**, saisir le taux horaire brut, le coefficient de charges patronales et la date d’effet, puis cliquer **Appliquer les paramètres**. Le taux de simulation commence à 12,79 €/h et le coefficient à 1,42. La date d’effet déclarée identifie le barème utilisé pour toute la comparaison courante. L’actualisation des données et le reset des SIM gardent les paramètres en mémoire pendant la session.
 
 ## Exécution locale
 
@@ -75,9 +77,9 @@ Les PDF doivent contenir du texte et le même format structuré complet avec mat
 
 ## Calculs et scénarios
 
-Les fonctions `calcWeekCost` et `analyze`, ainsi que leurs paramètres, sont conservées à l’identique depuis le commit audité `1bf769fc423a6e247e190788417164d4912d4101`. Les tests le vérifient et comparent 1 000 résultats sur des entrées déterministes. Ces tests caractérisent le code existant ; ils ne constituent pas une validation juridique ou conventionnelle.
+La règle métier validée pour le profil retenu utilise 35 h et 43 h en régime hebdomadaire, puis 70 h et 86 h en régime 14 jours. Les fractions d’heure sont calculées sans découpage par heure entière. Le décompte revient provisoirement à deux calculs hebdomadaires si une semaine dépasse strictement 48 h. Le régime applicable et les conditions dont les repos sont à confirmer pour l’entreprise. [Règles métier et sources officielles](VALIDATION_METIER_REGLES.md)
 
-Le libellé **Coût chargé estimé des HS**, visible en Direction, décrit la rémunération complète des HS avec leurs majorations et le coefficient de charges du modèle. Il ne désigne ni la seule majoration, ni la masse salariale complète, ni une économie automatiquement réalisable. Les seuils, la base 35h/78h et la branche de repli après 48h ne sont pas réinterprétés.
+Le **Coût chargé estimé des HS**, visible en Direction, inclut la rémunération complète des HS, leurs majorations et les charges estimées. La ligne **Dont majorations chargées** affiche la part du supplément seul. Les comparaisons utilisent le même barème et présentent les montants arrondis au centime.
 
 Le radar d’import a été retiré du parcours principal en mission 4 : les alertes nommées, filtres et tri suivent le scénario affiché. Le volume hebdomadaire >48h et les HS à 50 % sont deux signaux distincts ; les HS à 25 % constituent une zone de flexibilité. Le tri place les volumes >48h en premier, puis les HS50, puis les HS25. Les fiches et export partagent la même fonction de scénario. Les indicateurs globaux portent sur tous les collaborateurs ; le CSV porte sur les fiches filtrées.
 
@@ -85,7 +87,7 @@ Le radar d’import a été retiré du parcours principal en mission 4 : les ale
 
 Les cellules distinguent **RÉAL.** (import considéré réalisé selon le repère), **PRÉV.** (import prévu après le repère) et **SIM** (simulation, en ambre). Le repère ne constitue pas une validation de réalisation. Une cellule SIM reste modifiable même lorsque le repère l’a dépassée ; sa valeur importée reste intacte et est indiquée dans l’infobulle. Le clic ouvre une saisie précise (HH:MM ou heures décimales), avec raccourcis ±2h, aperçu immédiat avant/après, application explicite et annulation sans effet. Zéro et une valeur égale à l’import restent des simulations explicites. Changer de vue 7/14 jours conserve aussi les simulations hors de la vue courante.
 
-Une seule fonction de scénario fournit les valeurs aux totaux, HS, coûts, filtres, tri et CSV. Le curseur ne change pas ces montants à vue et scénario constants. Les formules restent celles du moteur historique. Le régime entreprise 7/14 jours est explicite. En 7 jours, sélectionner Semaine 1 ou Semaine 2 choisit les sept bonnes durées pour les compteurs, coûts, alertes et CSV. Le curseur peut parcourir les quatorze jours et sélectionne la semaine correspondante ; il ne supprime aucune SIM. La comparaison globale Import → Scénario concerne tous les collaborateurs, même sous filtre ; celle de la fenêtre de simulation compare le scénario actuel à la proposition avant application.
+Une seule fonction de scénario fournit les valeurs aux totaux, HS, coûts, filtres, tri et CSV. Le curseur ne change pas ces montants à vue et scénario constants. Le régime entreprise 7/14 jours est explicite. En 7 jours, sélectionner Semaine 1 ou Semaine 2 choisit les sept bonnes durées pour les compteurs, coûts, alertes et CSV. Le curseur peut parcourir les quatorze jours et sélectionne la semaine correspondante ; il ne supprime aucune SIM. La comparaison globale Import → Scénario concerne tous les collaborateurs, même sous filtre ; celle de la fenêtre de simulation compare le scénario actuel à la proposition avant application.
 
 Une période importée de 7 jours ne permet pas d’activer la vue 14 jours : une seconde semaine inconnue ne doit pas être assimilée à zéro. Une période importée de 14 jours conserve les vues 7/14 existantes.
 
@@ -97,7 +99,7 @@ L’export est **volontairement non réimportable** : la présence de l’en-tê
 
 ## Tests, sans installation
 
-Noyau : Node 20+ ; exécuté pendant la mission avec Node 24.22.1.
+Noyau : Node 20+. La mission 6 utilise Node 24.22.3.
 
 ```sh
 TZ=Europe/Paris npm test
@@ -130,7 +132,7 @@ Aucun déploiement de production, PR ou fusion n’est réalisé par cette missi
 
 ## Livraison de la mission 4
 
-`COMPTE_RENDU_MISSION4.md` décrit les changements et les parcours à essayer. `VALIDATION_METIER_REGLES.md` contient les sources, comparaisons et décisions attendues du porteur. Les calculs portent le statut provisoire dans le prototype. Le rapport historique `AUDIT_METIER_CAPSOTIME.md` reste intact. L’actualisation se fait par import manuel, sans connexion temps réel ni persistance ajoutée.
+`COMPTE_RENDU_MISSION4.md` décrit les changements et les parcours de cette livraison. `AUDIT_METIER_CAPSOTIME.md` conserve l’audit d’origine. La [documentation métier actuelle](VALIDATION_METIER_REGLES.md) reprend les décisions et limites de la mission 6.
 
 ## Résultats de mission 5
 

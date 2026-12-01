@@ -9,14 +9,16 @@ test('49/0 : 6 HS 50 et dépassement 48 restent deux alertes indépendantes',()=
  const r=p.inspect(schedule(49),'14J');assert.equal(r.has50,true);assert.equal(r.over48,true);assert.equal(r.h50,6);
  assert.equal(p.matches(r,'HS50'),true);assert.equal(p.matches(r,'OVER48'),true);assert.equal(r.priority,3);
 });
-test('44/40 conserve le résultat du modèle 14J, sans inventer une HS50 hebdomadaire',()=>{
- const r=p.inspect(schedule(44,40),'14J');assert.equal(r.has50,false);assert.equal(r.h25,6);assert.equal(r.flexible,true);assert.equal(r.over48,false);
+test('44/40 donne 14 HS25 et aucune HS50 au régime 14J',()=>{
+ const r=p.inspect(schedule(44,40),'14J');assert.equal(r.has50,false);assert.equal(r.h25,14);assert.equal(r.flexible,true);assert.equal(r.over48,false);
 });
-test('85 heures sans HS50, puis 85,5 heures avec HS50 selon le modèle conservé',()=>{
- assert.equal(p.inspect(schedule(43,42),'14J').has50,false);assert.equal(p.inspect(schedule(43,42.5),'14J').has50,true);
+test('86 heures sans HS50, puis 86,25 heures avec HS50',()=>{
+ assert.equal(p.inspect(schedule(43,43),'14J').has50,false);assert.equal(p.inspect(schedule(43,43.25),'14J').has50,true);
 });
 test('48 atteint ne déclenche pas le repli existant, 48 dépassé le déclenche',()=>{
  assert.equal(p.inspect(schedule(48,30),'14J').fallback,false);assert.equal(p.inspect(schedule(48.01,30),'14J').fallback,true);
+ assert.equal(p.inspect(schedule(30,48.01),'14J').fallback,true);
+ assert.equal(p.inspect([6.9,6.9,6.9,6.9,6.9,6.9,6.6,...schedule(30).slice(0,7)],'14J').fallback,false);
 });
 test('7J S2 : seules les durées de la seconde semaine sont calculées',()=>{
  const r=p.inspect(schedule(35,45),'7J',1);assert.equal(r.total,45);assert.equal(r.h25,8);assert.equal(r.h50,2);close(r.cost,236.1034);
@@ -40,7 +42,8 @@ test('SIM zéro et égale à l’import : statuts préservés à tous les repèr
 });
 test('delta lors du repli 48/30 → 50/30 correspond au recalcul intégral',()=>{
  const r=p.compare(core.setSimulatedHours(agent(48,30),5,2),'14J');
- assert.equal(r.before.fallback,false);assert.equal(r.after.fallback,true);close(r.delta.cost,372.3169);assert.equal(r.delta.h50,7);
+ assert.equal(r.before.fallback,false);assert.equal(r.after.fallback,true);close(r.before.cost,181.618);close(r.after.cost,372.3169);
+ close(r.delta.cost,190.6989);close(r.delta.premiumCost,63.5663);assert.equal(r.delta.h50,7);
 });
 test('coûts consolidés avant/après : calcul individuel puis somme sans arrondis intermédiaires',()=>{
  const rows=[core.setSimulatedHours(agent(41),5,2),core.setSimulatedHours(agent(43),5,2)];
@@ -54,7 +57,7 @@ test('priorisation : dépassement48, HS50, flexibilité25, sansHS',()=>{
 test('façade de présentation fidèle à analyze sur chaque régime et semaine',()=>{
  for(const [a,b] of [[0,0],[39,39],[49,0],[48,30],[35,45],[43,42.5]])for(const mode of ['7J','14J'])for(const week of [0,1]){
   const r=p.inspect(schedule(a,b),mode,week);const original=core.analyze(p.windowSchedule(schedule(a,b),mode,week),mode,core.DEFAULT_CONFIG);
-  for(const key of ['total','h25','h50','cost','status'])assert.equal(r[key],original[key]);
+  for(const key of ['total','h25','h50','cost','premiumCost','status'])assert.equal(r[key],original[key]);
  }
 });
 test('Reset global : toutes les SIM, y compris zéro, identique et seconde semaine',()=>{
@@ -69,7 +72,7 @@ test('Reset : les coûts et volumes reviennent à la référence sur 7J S1/S2 et
  const rows=[core.setSimulatedHours(agent(48,30),5,2),core.setSimulatedHours(agent(35,43),12,2.25)];
  const reset=p.resetSimulations(rows);
  for(const mode of ['7J','14J'])for(const week of [0,1])for(const item of reset){
-  const result=p.compare(item,mode,week);assert.deepEqual(result.before,result.after);assert.deepEqual(result.delta,{total:0,h25:0,h50:0,cost:0});
+  const result=p.compare(item,mode,week);assert.deepEqual(result.before,result.after);assert.deepEqual(result.delta,{total:0,h25:0,h50:0,cost:0,premiumCost:0});
  }
 });
 test('Reset ne remplace pas un import sans SIM par des zéros',()=>{

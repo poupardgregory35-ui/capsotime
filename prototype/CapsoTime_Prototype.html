@@ -400,68 +400,76 @@ var e,a,n="function"==typeof Symbol?Symbol:{},t=n.iterator||"@@iterator",r=n.toS
     else root.CapsoCore = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
-const DEFAULT_CONFIG = {
-            RATE: 12.79,
-            CHARGES: 1.42,
-            LIMITS_7J: { ORANGE: 39, RED: 43 },
-            LIMITS_14J: { ORANGE: 78, RED: 85 }
+    const WEEK_OVERTIME_START = 35;
+    const WEEK_OVERTIME_50_START = 43;
+    const FORTNIGHT_OVERTIME_START = 70;
+    const FORTNIGHT_OVERTIME_50_START = 86;
+    const WEEKLY_LIMIT = 48;
+    const DEFAULT_CONFIG = {
+        RATE: 12.79,
+        CHARGES: 1.42,
+        EFFECTIVE_DATE: '',
+        LIMITS_7J: { ORANGE: 39, RED: WEEK_OVERTIME_50_START },
+        LIMITS_14J: { ORANGE: FORTNIGHT_OVERTIME_START, RED: FORTNIGHT_OVERTIME_50_START }
+    };
+
+    function sumHours(durations) {
+        // Keep binary rounding noise from crossing an exact whole-hour boundary.
+        let total = 0;
+        let correction = 0;
+        for (const duration of durations) {
+            const adjusted = duration - correction;
+            const next = total + adjusted;
+            correction = (next - total) - adjusted;
+            total = next;
+        }
+        const wholeHour = Math.round(total);
+        return Math.abs(total - wholeHour) <= Math.abs(total) * Number.EPSILON ? wholeHour : total;
+    }
+
+    function overtime(hours, start, start50) {
+        return {
+            h25: Math.max(0, Math.min(hours, start50) - start),
+            h50: Math.max(0, hours - start50)
         };
+    }
+
+    function overtimeCosts(h25, h50, config) {
+        const costPerHour = config.RATE * config.CHARGES;
+        return {
+            cost: (h25 * 1.25 + h50 * 1.50) * costPerHour,
+            premiumCost: (h25 * 0.25 + h50 * 0.50) * costPerHour
+        };
+    }
+
     const Utils = {
         fmtHours(dec) {
             if (typeof dec !== 'number' || !Number.isFinite(dec) || dec < 0) return '—';
             const minutes = Math.round(dec * 60);
             return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`;
         },
-            calcWeekCost: (hours, config) => {
-                let h25 = 0, h50 = 0;
-                if (hours > 35) {
-                    if (hours > 43) { h25 = 8; h50 = hours - 43; }
-                    else { h25 = hours - 35; }
-                }
-                return { h25, h50, cost: ((h25 * 1.25) + (h50 * 1.50)) * config.RATE * config.CHARGES };
-            },
-
-            analyze: (schedule, viewMode, config) => {
-                const limits = viewMode === '7J' ? config.LIMITS_7J : config.LIMITS_14J;
-                const checkStatus = (h) => {
-                    if (h > limits.RED) return 'RED';
-                    if (h >= limits.ORANGE) return 'ORANGE';
-                    return 'GREEN';
-                };
-
-                let cost = 0, h25 = 0, h50 = 0, total = 0, status = 'GREEN';
-
-                if (viewMode === '7J') {
-                    total = schedule.slice(0, 7).reduce((a, b) => a + b, 0);
-                    const res = Utils.calcWeekCost(total, config);
-                    cost = res.cost; h25 = res.h25; h50 = res.h50;
-                    status = checkStatus(total);
-                } else {
-                    const w1 = schedule.slice(0, 7).reduce((a, b) => a + b, 0);
-                    const w2 = schedule.slice(7, 14).reduce((a, b) => a + b, 0);
-                    total = w1 + w2;
-
-                    const lissageOK = w1 <= 48 && w2 <= 48; // Règle stricte
-
-                    if (lissageOK) {
-                        if (total > 78) {
-                            const hs = total - 78;
-                            h25 = Math.min(hs, 7);
-                            h50 = Math.max(0, hs - 7);
-                            cost = ((h25 * 1.25) + (h50 * 1.50)) * config.RATE * config.CHARGES;
-                        }
-                    } else {
-                        const c1 = Utils.calcWeekCost(w1, config);
-                        const c2 = Utils.calcWeekCost(w2, config);
-                        cost = c1.cost + c2.cost;
-                        h25 = c1.h25 + c2.h25;
-                        h50 = c1.h50 + c2.h50;
-                    }
-                    status = checkStatus(total);
-                }
-                return { total, cost, h25, h50, status };
-            },
-
+        calcWeekCost(hours, config = DEFAULT_CONFIG) {
+            const {h25, h50} = overtime(hours, WEEK_OVERTIME_START, WEEK_OVERTIME_50_START);
+            return {h25, h50, ...overtimeCosts(h25, h50, config)};
+        },
+        analyze(schedule, viewMode, config = DEFAULT_CONFIG) {
+            const weekly = viewMode === '7J';
+            const w1 = sumHours(schedule.slice(0, 7));
+            const w2 = weekly ? 0 : sumHours(schedule.slice(7, 14));
+            const total = sumHours([w1, w2]);
+            const limits = weekly ? config.LIMITS_7J : config.LIMITS_14J;
+            const status = total > limits.RED ? 'RED' : total >= limits.ORANGE ? 'ORANGE' : 'GREEN';
+            if (weekly) return {total, ...Utils.calcWeekCost(w1, config), status};
+            if (w1 > WEEKLY_LIMIT || w2 > WEEKLY_LIMIT) {
+                const first = Utils.calcWeekCost(w1, config);
+                const second = Utils.calcWeekCost(w2, config);
+                const h25 = first.h25 + second.h25;
+                const h50 = first.h50 + second.h50;
+                return {total, h25, h50, ...overtimeCosts(h25, h50, config), status};
+            }
+            const {h25, h50} = overtime(total, FORTNIGHT_OVERTIME_START, FORTNIGHT_OVERTIME_50_START);
+            return {total, h25, h50, ...overtimeCosts(h25, h50, config), status};
+        }
     };
 
     const LIMITS = Object.freeze({textChars: 2_000_000, rows: 10_000, agents: 500, duration: 10_000});
@@ -502,6 +510,20 @@ const DEFAULT_CONFIG = {
         const date = new Date(time);
         if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
         return time / 86400000;
+    }
+
+    function parseEconomicParameters({rate, charges, effectiveDate}) {
+        const positiveDecimal = value => {
+            const text = value.trim();
+            if (!/^\d+(?:[.,]\d+)?(?:e[+-]?\d+)?$/i.test(text)) return NaN;
+            return Number(text.replace(',', '.'));
+        };
+        const RATE = positiveDecimal(rate);
+        const CHARGES = positiveDecimal(charges);
+        const maxCost = RATE * CHARGES * (1.5 * 14 * LIMITS.duration * LIMITS.agents);
+        if (!(RATE > 0 && CHARGES > 0 && maxCost > 0 && Number.isFinite(maxCost))) return null;
+        if (effectiveDate && (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate) || calendarDate(effectiveDate) === null)) return null;
+        return {RATE, CHARGES, EFFECTIVE_DATE: effectiveDate};
     }
     const isoDate = ordinal => new Date(ordinal * 86400000).toISOString().slice(0, 10);
     const mondayOf = ordinal => ordinal - ((new Date(ordinal * 86400000).getUTCDay() + 6) % 7);
@@ -717,7 +739,7 @@ const DEFAULT_CONFIG = {
         return '\uFEFF' + rows.join('\r\n');
     }
 
-    return {...Utils, DEFAULT_CONFIG, LIMITS, LABELS_7J, LABELS_14J, parseImport, parseDuration, calendarDate, dayState, setSimulatedHours, scenarioSchedule, exportCSV};
+    return {...Utils, DEFAULT_CONFIG, LIMITS, LABELS_7J, LABELS_14J, WEEKLY_LIMIT, sumHours, parseImport, parseDuration, parseEconomicParameters, calendarDate, dayState, setSimulatedHours, scenarioSchedule, exportCSV};
 });
 </script>
     <script>/* Présentation du scénario ; les formules conventionnelles restent dans core.js. */
@@ -733,8 +755,8 @@ const DEFAULT_CONFIG = {
         const visible = windowSchedule(schedule, mode, week);
         const stats = core.analyze(visible, mode, config);
         const weeks = mode === '7J' ? [visible] : [visible.slice(0, 7), visible.slice(7, 14)];
-        const weeklyTotals = weeks.map(days => days.reduce((sum, h) => sum + h, 0));
-        const over48 = weeklyTotals.some(h => h > 48);
+        const weeklyTotals = weeks.map(core.sumHours);
+        const over48 = weeklyTotals.some(h => h > core.WEEKLY_LIMIT);
         const has50 = stats.h50 > 0;
         return {...stats, weeklyTotals, over48, has50,
             flexible: stats.h25 > 0 && !has50,
@@ -744,7 +766,7 @@ const DEFAULT_CONFIG = {
     function compare(agent, mode, week = 0, config = core.DEFAULT_CONFIG) {
         const before = inspect(agent.schedule, mode, week, config);
         const after = inspect(core.scenarioSchedule(agent), mode, week, config);
-        return {before, after, delta: Object.fromEntries(['total', 'h25', 'h50', 'cost'].map(k => [k, after[k] - before[k]]))};
+        return {before, after, delta: Object.fromEntries(['total', 'h25', 'h50', 'cost', 'premiumCost'].map(k => [k, after[k] - before[k]]))};
     }
     function matches(stats, filter) {
         return filter === 'ALL' || filter === 'OVER48' && stats.over48 || filter === 'HS50' && stats.has50 ||
@@ -926,12 +948,16 @@ const DEFAULT_CONFIG = {
                 <table className="w-full text-xs text-left" style={financial ? {minWidth:'380px'} : undefined} aria-label={caption}>
                     <caption className="text-left font-bold text-slate-600 mb-2">{caption}</caption>
                     <thead><tr className="text-slate-500"><th>Compteur</th><th>Avant</th><th>Après</th><th>Écart</th></tr></thead>
-                    <tbody>{[['total','Volume'],['h25','HS 25 %'],['h50','HS 50 %'],...(financial ? [['cost','Coût chargé estimé des HS']] : [])].map(([key,label]) => (
-                        <tr key={key} className="border-t border-slate-100"><th className="py-2 font-medium">{label}</th>
-                            <td>{key === 'cost' ? money(before[key]) : Utils.fmtHours(before[key])}</td>
-                            <td className="font-bold">{key === 'cost' ? money(after[key]) : Utils.fmtHours(after[key])}</td>
-                            <td>{key === 'cost' ? signedMoney(after[key]-before[key]) : signedHours(after[key]-before[key])}</td>
-                        </tr>))}</tbody>
+                    <tbody>{[['total','Volume'],['h25','HS 25 %'],['h50','HS 50 %'],...(financial ? [['cost','Coût chargé estimé des HS'],['premiumCost','Dont majorations chargées']] : [])].map(([key,label]) => {
+                        const financialRow = key === 'cost' || key === 'premiumCost';
+                        const format = financialRow ? money : Utils.fmtHours;
+                        const signed = financialRow ? signedMoney : signedHours;
+                        return <tr key={key} className="border-t border-slate-100"><th className="py-2 font-medium">{label}</th>
+                            <td>{format(before[key])}</td>
+                            <td className="font-bold">{format(after[key])}</td>
+                            <td>{signed(after[key]-before[key])}</td>
+                        </tr>;
+                    })}</tbody>
                 </table>
             </div>
         );
@@ -954,7 +980,10 @@ const DEFAULT_CONFIG = {
                         </div>
                         <div className="text-right text-xs"><strong className="text-xl">{Utils.fmtHours(stats.total)}</strong>
                             <div>HS 25 % : {Utils.fmtHours(stats.h25)} · HS 50 % : {Utils.fmtHours(stats.h50)}</div>
-                            <>{financial && <div>Coût chargé estimé des HS : <strong>{money(stats.cost)}</strong></div>}</>
+                            {financial && <>
+                                <div>Coût chargé estimé des HS : <strong>{money(stats.cost)}</strong></div>
+                                <div>Dont majorations chargées : {money(stats.premiumCost)}</div>
+                            </>}
                         </div>
                     </div>
                     <div className={viewMode === '7J' ? 'grid-7' : 'grid-14'}>
@@ -1015,7 +1044,7 @@ const DEFAULT_CONFIG = {
                         {after.over48 && <p className="text-sm text-rose-800 font-bold mt-2">Volume hebdomadaire &gt; 48 h · à vérifier.</p>}
                         {before.fallback !== after.fallback && <p className="text-sm text-amber-800 mt-2">Changement de branche du modèle 14 jours : l’impact inclut un recalcul par semaine.</p>}
                     </div>
-                    <p className="text-xs text-slate-500 my-3">Calcul provisoire · SIM reste SIM pendant toute navigation.</p>
+                    <p className="text-xs text-slate-500 my-3">Estimation selon le régime sélectionné. Les simulations gardent le statut SIM.</p>
                     <div className="flex justify-end gap-2">
                         <button type="button" onClick={onClose} className="p-2">Annuler</button>
                         <button disabled={!valid} className="bg-indigo-600 text-white rounded-lg px-4 py-2 disabled:opacity-40">Appliquer la simulation</button>
@@ -1054,16 +1083,48 @@ const DEFAULT_CONFIG = {
             </div>;
         };
 
-        const EconomicPanel = ({ agents, viewMode, selectedWeek, config, totals, importMeta, onShowAgent }) => (
+        function EconomicSettings({config, onApply}) {
+            const [rate, setRate] = useState(String(config.RATE).replace('.', ','));
+            const [charges, setCharges] = useState(String(config.CHARGES).replace('.', ','));
+            const [effectiveDate, setEffectiveDate] = useState(config.EFFECTIVE_DATE);
+            const parameters = Utils.parseEconomicParameters({rate, charges, effectiveDate});
+            const fieldClass = 'mt-1 block w-full rounded-lg border border-slate-300 p-2';
+            return <form className="bg-white border rounded-xl p-4" aria-labelledby="economic-settings-title" onSubmit={event => {
+                event.preventDefault();
+                if (parameters) onApply(parameters);
+            }}>
+                <h3 id="economic-settings-title" className="font-bold">Paramètres économiques</h3>
+                <p className="text-xs text-slate-600 mt-1">Hypothèses de simulation saisies manuellement. La date d’effet est déclarative. Le barème appliqué valorise toute la période affichée.</p>
+                <div className="grid gap-3 mt-3 sm:grid-cols-3">
+                    <label className="text-sm">Taux horaire brut (€)
+                        <input className={fieldClass} inputMode="decimal" value={rate} onChange={event => setRate(event.target.value)} />
+                    </label>
+                    <label className="text-sm">Coefficient de charges patronales
+                        <input className={fieldClass} inputMode="decimal" value={charges} onChange={event => setCharges(event.target.value)} />
+                    </label>
+                    <label className="text-sm">Date d’effet
+                        <input type="date" min="0100-01-01" max="9999-12-31" className={fieldClass} value={effectiveDate} onChange={event => setEffectiveDate(event.target.value)} />
+                    </label>
+                </div>
+                {!parameters && <p role="alert" className="text-xs text-rose-700 mt-2">Saisir deux nombres strictement positifs dans la plage de calcul et, si renseignée, une date valide.</p>}
+                <button disabled={!parameters} className="mt-3 rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white disabled:opacity-40">Appliquer les paramètres</button>
+            </form>;
+        }
+
+        const EconomicPanel = ({ agents, viewMode, selectedWeek, config, totals, importMeta, onShowAgent, onApplyParameters }) => (
             <section data-testid="economic-view" aria-label="Pilotage économique" className="space-y-4">
                 <div className="bg-white border rounded-xl p-4">
                     <h2 className="text-lg font-bold">Pilotage économique · situation courante</h2>
                     <p className="text-xs text-slate-600 mt-1">Tous les collaborateurs · {viewMode==='7J' ? `7 jours, semaine ${selectedWeek+1}` : '14 jours'} · source {importMeta ? 'actualisée manuellement' : 'de démonstration'}. Les filtres de Régulation ne réduisent pas cette consolidation.</p>
+                    <p data-testid="applied-economic-settings" className="text-xs text-slate-600 mt-1" aria-live="polite">
+                        Barème appliqué · {String(config.RATE).replace('.', ',')} €/h brut · coefficient {String(config.CHARGES).replace('.', ',')} · date d’effet {config.EFFECTIVE_DATE ? <time dateTime={config.EFFECTIVE_DATE}>{config.EFFECTIVE_DATE.split('-').reverse().join('/')}</time> : 'non renseignée'}
+                    </p>
                     <div className="mt-4" data-testid="economic-comparison"><Comparison before={totals.before} after={totals.after} financial caption="Tous les collaborateurs · Import → Scénario courant" /></div>
                 </div>
+                <EconomicSettings config={config} onApply={onApplyParameters} />
                 <div className="bg-white border rounded-xl p-4 overflow-x-auto">
                     <table data-testid="economic-details" className="w-full text-xs text-left" style={{minWidth:'720px'}}>
-                        <caption className="text-left font-bold mb-3">Conséquences par salarié · coûts estimés des HS</caption>
+                        <caption className="text-left font-bold mb-3">Conséquences par salarié · coût chargé complet des HS</caption>
                         <thead><tr className="text-slate-500"><th>Salarié</th><th>Volume scénario</th><th>HS 25 %</th><th>HS 50 %</th><th>Coût import</th><th>Coût scénario</th><th>Écart</th></tr></thead>
                         <tbody>{agents.map(agent=>{
                             const {before,after,delta}=Pilotage.compare(agent,viewMode,selectedWeek,config);
@@ -1072,12 +1133,12 @@ const DEFAULT_CONFIG = {
                     </table>
                     {!agents.length && <p className="py-4 text-slate-500">Aucune donnée</p>}
                 </div>
-                <p className="text-xs text-slate-600">Estimation économique : rémunération des HS et majorations × {config.CHARGES}, au taux de {config.RATE.toLocaleString('fr-FR')} €/h. Ni donnée de paie, ni masse salariale complète, ni rentabilité nette. Une hausse ou baisse de coût HS ne démontre pas une variation de marge. Montants et écarts arrondis séparément au centime, sans arrondi intermédiaire dans les calculs.</p>
+                <p className="text-xs text-slate-600">Le coût complet inclut le salaire de base des HS et leurs majorations, multipliés par le coefficient de charges. Les majorations chargées correspondent au supplément seul. Montants et écarts arrondis séparément au centime.</p>
             </section>
         );
 
         const App = ({accessProvider}) => {
-            const [config] = useState(DEFAULT_CONFIG);
+            const [config,setConfig] = useState(DEFAULT_CONFIG);
             const [access] = useState(()=>accessProvider || CapsoAccess.createDemoProvider());
             const [session,setSession] = useState(null);
             const [activeTab,setActiveTab] = useState('REGULATION');
@@ -1201,7 +1262,7 @@ const DEFAULT_CONFIG = {
             };
 
             const totals = useMemo(() => {
-                const before={total:0,h25:0,h50:0,cost:0}, after={...before};
+                const before={total:0,h25:0,h50:0,cost:0,premiumCost:0}, after={...before};
                 agents.forEach(a=>{
                     const comparison=Pilotage.compare(a,viewMode,selectedWeek,config);
                     for(const key of Object.keys(before)){before[key]+=comparison.before[key];after[key]+=comparison.after[key];}
@@ -1246,7 +1307,7 @@ const DEFAULT_CONFIG = {
                             </div>
                         </div>
                         <div className="text-xs text-slate-600 mb-4 space-y-1">
-                            <p className="font-bold text-amber-900">Règles de calcul provisoires · validation conventionnelle par le porteur du projet en attente.</p>
+                            <p className="font-bold text-amber-900">Seuils de simulation validés par le porteur du projet. Applicabilité du régime et conditions de repos à vérifier dans l’entreprise.</p>
                             <p>{importMeta ? `Données importées · ${importMeta.periodDays} jours${importMeta.periodStart ? ' à partir du lundi '+importMeta.periodStart : ' · lundi-dimanche'}` : 'Données de démonstration fictives.'}</p>
                             <p data-testid="last-update">Dernière actualisation : {importMeta ? <time dateTime={new Date(importMeta.importedAt).toISOString()}>{new Date(importMeta.importedAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})} (Paris) · import manuel</time> : 'aucun import ERP · démonstration'}. Aucune connexion ERP automatique.</p>
                             <p>Les durées importées restent la référence. CapsoTime ne valide jamais les heures réelles ; le repère ne prouve pas leur validation ERP.</p>
@@ -1292,13 +1353,13 @@ const DEFAULT_CONFIG = {
                                 <AgentCard key={agent.id} agent={agent} pivot={pivot} viewMode={viewMode} selectedWeek={selectedWeek} config={config} financial={isDirection} onEdit={handleEdit} />
                             ))}
                         </div>
-                        </section> : isDirection && <section id="economic-panel"><EconomicPanel agents={agents} viewMode={viewMode} selectedWeek={selectedWeek} config={config} totals={totals} importMeta={importMeta} onShowAgent={agent=>{setSearch(agent.sourceId || agent.name);setFilters(['ALL']);setActiveTab('REGULATION');}} /></section>}
+                        </section> : isDirection && <section id="economic-panel"><EconomicPanel agents={agents} viewMode={viewMode} selectedWeek={selectedWeek} config={config} totals={totals} importMeta={importMeta} onApplyParameters={parameters=>setConfig(current=>({...current, ...parameters}))} onShowAgent={agent=>{setSearch(agent.sourceId || agent.name);setFilters(['ALL']);setActiveTab('REGULATION');}} /></section>}
                     </div>
 
                     <div className="max-w-7xl mx-auto px-4 pb-6 text-xs text-slate-500 space-y-1">
                         <p>Tri : volume hebdomadaire &gt; 48 h, puis HS 50 %, puis HS 25 %.</p>
                         <p>RÉAL. : import jusqu’au repère ; PRÉV. : import après le repère ; SIM : simulation explicite. Le curseur ne valide aucun réalisé et conserve toutes les SIM.</p>
-                        {isDirection && <p>Coût chargé estimé des HS : rémunération et majorations des HS × 1,42, au taux de 12,79 €/h. Estimation économique, ni donnée de paie ni rentabilité nette. Accès démo dans le navigateur, sans sécurité réelle.</p>}
+                        {isDirection && <p>Estimations selon les paramètres du Pilotage économique. Paramètres et accès démo en mémoire dans le navigateur, sans protection des données.</p>}
                         <p>Données et simulations en mémoire uniquement, perdues au rechargement. CSV de consultation du scénario filtré, non réimportable. Heures affichées à la minute{isDirection ? ' ; coûts au centime' : ''}.</p>
                     </div>
                     {editedAgent && <SimulationDialog key={`${editing.id}-${editing.dayIndex}`} agent={editedAgent} dayIndex={editing.dayIndex} viewMode={viewMode} selectedWeek={selectedWeek} config={config} financial={isDirection} onApply={handleApply} onClose={()=>setEditing(null)} />}

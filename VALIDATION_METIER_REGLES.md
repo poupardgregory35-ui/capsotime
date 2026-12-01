@@ -1,56 +1,36 @@
-# CapsoTime — validation des règles de calcul existantes
+# Règles de calcul des heures supplémentaires dans CAPSOTIME
 
-Recherche : 12 novembre 2026. Branche : `fix/fiabilisation-capsotime`. Moteur de référence : `b78cc19cb3703fcc866fd0566e20ee523ce92e69`.
+Mission 6 du 1er décembre 2026. La mission fixe les règles de simulation pour le profil retenu. L’application du régime à des salariés réels dépend des règles de l’entreprise, de la nature des durées importées et des repos constatés.
 
-**Le porteur du projet est le référent métier et le décisionnaire final. Aucune formule conventionnelle n’a été modifiée. Les tests techniques ne valent pas validation conventionnelle.** Ce document accompagne le prototype, dont les calculs sont signalés provisoires.
+## Barèmes validés par le porteur
 
-Le périmètre reste le pilotage opérationnel et économique des HS à partir des durées journalières du système source. Les limites des données ne donnent lieu à aucun module de paie, d’absences, de pauses ou de repos.
+| Régime de simulation | Heures normales | Heures supplémentaires à 25 % | Heures supplémentaires à 50 % |
+| --- | ---: | --- | --- |
+| Hebdomadaire | Jusqu’à 35 h | Au-delà de 35 h et jusqu’à 43 h | Au-delà de 43 h |
+| Quatorzaine | Jusqu’à 70 h | Au-delà de 70 h et jusqu’à 86 h | Au-delà de 86 h |
 
-## Tableau soumis à validation explicite
+Le moteur calcule les fractions d’heure dans la tranche correspondante. Le décompte se fait sur la semaine ou la quatorzaine sélectionnée, sans mensualisation dans CAPSOTIME. La règle provisoire de repli s’applique si S1 ou S2 dépasse **strictement 48 h**. Le résultat correspond alors à la somme des deux calculs hebdomadaires. À 48 h exactement, le barème de la quatorzaine reste actif dans le modèle.
 
-**VALIDER** confirme une règle pour le profil retenu. **CORRIGER** autorise une correction déterminée, avec ses résultats attendus. **À APPROFONDIR** laisse la formule inchangée en attendant sa justification. L’orientation proposée ci-dessous n’est jamais une décision reçue.
+| Vérification officielle | Conséquence pour CAPSOTIME |
+| --- | --- |
+| Le Code du travail fixe 35 h de travail effectif par semaine à temps complet, avec un décompte hebdomadaire des HS par principe. À défaut d’accord, les huit premières HS sont majorées à 25 % et les suivantes à 50 %. L’article 8 de l’accord sanitaire reprend ces taux avec une réserve à l’extension pour les accords d’entreprise ou d’établissement. [Code du travail, L3121-27 à L3121-31](https://www.legifrance.gouv.fr/codes/id/LEGIARTI000006902468) · [L3121-33](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000038610166) · [L3121-36](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000033020341) · [Accord sanitaire, art. 8](https://www.legifrance.gouv.fr/conv_coll/article/KALIARTI000033415275) | Les seuils 35 h et 43 h correspondent au profil hebdomadaire retenu. Un accord applicable peut imposer une autre lecture. |
+| Le Code des transports permet un calcul de durée hebdomadaire moyenne sur deux semaines consécutives pour le personnel roulant, avec au moins trois jours de repos sur la période et le respect des limites des articles L3121-20 et L3121-21 chaque semaine. [Code des transports, D3312-7](https://www.legifrance.gouv.fr/codes/section_lc/LEGITEXT000023086525/LEGISCTA000033450231/#LEGIARTI000033450235) | Pour le profil retenu, 70 h découlent de deux semaines à 35 h. Le seuil de 86 h applique deux tranches hebdomadaires de huit heures dans le modèle validé. Les textes consultés ne fixent pas expressément un seuil de 86 h applicable à toutes les quatorzaines. Faire confirmer cette ventilation pour l’entreprise. |
+| Le Code du travail et l’accord sanitaire posent un plafond hebdomadaire ordinaire de 48 h. Le Code du travail prévoit un régime d’autorisation administrative en circonstances exceptionnelles. [Code du travail, L3121-20 et L3121-21](https://www.legifrance.gouv.fr/codes/section_lc/LEGITEXT000006072050/LEGISCTA000006198586/) · [Accord sanitaire, art. 4](https://www.legifrance.gouv.fr/conv_coll/article/KALIARTI000033415266) | Le seuil de l’alerte a un fondement réglementaire. Le repli logiciel systématique dès le dépassement est un choix de simulation provisoire qui ne couvre ni les autorisations exceptionnelles ni l’ensemble des conditions d’emploi du régime. Un repli de calcul ne régularise pas le dépassement. |
+| Les repos quotidiens et hebdomadaires relèvent aussi de l’accord sanitaire. La durée importée doit être rapprochée du compteur de travail effectif applicable. [Accord sanitaire, art. 4](https://www.legifrance.gouv.fr/conv_coll/article/KALIARTI000033415266) · [Art. 7](https://www.legifrance.gouv.fr/conv_coll/article/KALIARTI000033415274) | Un zéro importé indique une durée nulle. Il ne prouve ni la nature du jour ni le respect des repos. Les durées sans horaires de début et de fin ne permettent pas de contrôler ces repos ni de certifier la conformité de la période. |
 
-| ID / priorité | Règle et source | Implémentation actuelle | Écart, condition et exemple | Modification éventuellement proposée | Orientation proposée | Décision du porteur |
-|---|---|---|---|---|---|---|
-| R1 / P1 | Base 35 h à temps complet [S1] ; semaine lundi-dimanche par défaut [S2] | `lib/core.js:19–25`, dates alignées sur le lundi | 39 h → 4 HS. Concordance pour ce profil, sous réserve du régime applicable | Conserver pour le régime 7 jours confirmé ; aucune correction appliquée | **VALIDER** sous ces conditions | **Non reçue** |
-| R2 / P1 | Premières 8 HS à 25 %, suivantes à 50 %, avec réserve concernant les accords d’entreprise [S3, S4] | `lib/core.js:21–25` : tranche 35–43 h puis au-delà | 44 h → 8 h à 25 % + 1 h à 50 %. Aucun accord d’entreprise fourni | Conserver si cette grille s’applique à l’entreprise ; soumettre toute autre grille avec sa source | **VALIDER** sous ces conditions | **Non reçue** |
-| R3 / P0 | Décompte sur deux semaines consécutives possible pour le personnel roulant, sous conditions [S5] | `lib/core.js:48` ne contrôle que `w1 <= 48 && w2 <= 48` | Le texte prévoit aussi au moins trois jours de repos. Les seules durées ne certifient pas l’éligibilité du régime | Confirmer son applicabilité hors du prototype ; sélection explicite du régime entreprise et statut provisoire. Aucun gestionnaire de repos proposé | **À APPROFONDIR** | **Non reçue** |
-| R4 / P0 | Déclenchement des HS en 14 jours [S1, S5] | `lib/core.js:51–52` : heures au-delà de **78 h** | 39/39 → zéro HS en 14 jours, contre 4 + 4 h à 25 % en deux calculs hebdomadaires. Les sources lues ne justifient pas 78 h comme seuil universel | Préciser si 78 h est un seuil économique additionnel à une base déjà rémunérée ou le décompte de toutes les HS. La base 70 h = 2 × 35 h est une piste arithmétique à examiner, **pas une correction validée** | **À APPROFONDIR** | **Non reçue** |
-| R5 / P0 | Ventilation 25/50 % en 14 jours [S3, S5] | `lib/core.js:53–54` : **7 h** à 25 % au-delà de 78 h, puis 50 % au-delà de 85 h | 43/42 → 7 h à 25 %, zéro à 50 %. Les textes lus ne justifient pas directement cette tranche de 7 h | Soumettre base et ventilation ensemble. Ne remplacer automatiquement ni 78 par 70, ni 7 par 8 ou 16 | **À APPROFONDIR** | **Non reçue** |
-| R6 / P0 | Limites hebdomadaires et conditions du décompte sur deux semaines [S5, S6] | `lib/core.js:48–62` : si une semaine **dépasse** 48 h, somme de deux calculs hebdomadaires | 48/30 → 0 € ; 49/29 → 345,07 €, pour un même total de 78 h. Le comparateur est strictement `> 48` | Confirmer la règle de repli et ses frontières. Aucun changement du comparateur ou du calcul appliqué | **À APPROFONDIR** | **Non reçue** |
-| R7 / P1 | Nature du compteur source [S6] | `lib/core.js:38–46` additionne les durées fournies, sans conversion | 40 h importées sont traitées comme 40 h pour le calcul ; le prototype ne vérifie pas leur construction | Confirmer que le compteur fourni convient au régime choisi, sans ajouter de gestion détaillée du temps | **VALIDER** le contrat d’entrée après vérification de la source | **Non reçue** |
-| E1 / P1 | Hypothèse économique, distincte d’une règle conventionnelle | `lib/core.js:8–9,25,55` : 12,79 €/h et coefficient 1,42 ; rémunération des HS avec leur majoration | À 44 h en 7 jours : 208,86 € de coût chargé des HS, dont seulement 45,40 € de majorations. Ni masse salariale complète ni marge | Conserver la formule et son libellé explicite ; confirmer les paramètres avant interprétation économique réelle. Le taux n’est pas présenté comme minimum conventionnel validé | **VALIDER**, ou **CORRIGER** explicitement les paramètres économiques | **Non reçue** |
+La cour d’appel d’Aix-en-Provence a rappelé les conditions des trois jours de repos et de la limite de 48 h dans un litige de transport sanitaire. L’arrêt illustre aussi la nécessité d’établir l’existence d’un décompte par quatorzaine dans l’entreprise. [CA Aix-en-Provence, 4 octobre 2024, RG 21/17852](https://www.courdecassation.fr/decision/6700d6c8836fac7141b7e7ca)
 
-P0 bloque une présentation comme calcul conventionnellement validé ; le prototype provisoire reste testable. P1 sécurise l’interprétation. Les choix SIM déjà approuvés restent approuvés.
+## Paramètres de simulation en Direction
 
-## Exemples chiffrés reproductibles
+Ouvrir **Direction**, puis **Pilotage économique**. Le taux brut et le coefficient sont des nombres strictement positifs. Les valeurs initiales sont **12,79 €/h** et **1,42**, avec une date d’effet non renseignée. Les avenants salariaux du transport sanitaire fournissent des minima selon la classification et la date applicable. La mise à jour des paramètres de CAPSOTIME est manuelle. [Rémunérations conventionnelles des personnels ambulanciers, avenant n° 8 du 6 mai 2025](https://www.legifrance.gouv.fr/conv_coll/id/KALITEXT000052051824/)
 
-Exemples fictifs avec les paramètres actuels, coûts arrondis après calcul. Appeler `CapsoCore.analyze(durées, régime, CapsoCore.DEFAULT_CONFIG)` ; répartir chaque total sur ses sept journées, sans changer sa semaine.
+Le clic sur **Appliquer les paramètres** valorise l’import et le scénario visible avec le même barème, dans les fiches, l’aperçu et la consolidation. La date d’effet est une référence déclarée pour le taux et le coefficient, y compris pour un import horizontal non daté. Un barème unique est utilisé pour toute la période, sans proratisation ni historique automatique. L’actualisation, la réinitialisation des SIM et la sortie de Direction préservent les paramètres tant que la page reste ouverte. Le rechargement rétablit les valeurs initiales.
 
-| Entrée | Sortie actuelle | Décision ou comportement à vérifier |
-|---|---|---|
-| 7J : 35 → 39 h | 0 → 4 h à 25 % ; 0 → 90,81 € | R1–R2 |
-| 7J : 43 → 45 h | 8 h à 25 % inchangées ; +2 h à 50 % ; 181,62 → 236,10 € ; écart 54,49 € | Ventilation et coût complet des HS |
-| 14J : 39/39 | 78 h ; zéro HS, zéro coût HS | R4 ; si le régime retenu déclenche à 35 h de moyenne, l’écart serait de 8 h sur la période. Ventilation et correction à décider |
-| 14J : 43/42 | 85 h ; 7 h à 25 %, zéro à 50 % ; 158,92 € | R4–R5 à valider ensemble |
-| 14J : 48/30 → 49/29 | Total inchangé à 78 h ; 0 → 345,07 € ; 6 h à 50 % après | Effet de répartition et de repli R6 |
-| 14J : 48/30 → 50/30 | Ajout de 2 h ; 0 → 372,32 € ; 7 h à 50 % après | L’aperçu annonce le recalcul intégral, pas un simple tarif de deux heures |
-| 14J : 49/0 | 8 h à 25 %, 6 h à 50 %, 345,07 € ; ancien statut interne `GREEN` | Interface corrigée : alertes de volume et de HS50 indépendantes, moteur identique |
+- Coût chargé complet des HS = `(HS25 × 1,25 + HS50 × 1,50) × taux brut × coefficient`.
+- Dont majorations chargées = `(HS25 × 0,25 + HS50 × 0,50) × taux brut × coefficient`.
 
-Une décision sur R4–R6 doit préciser les résultats attendus pour ces cas. Un accord de principe ne sera pas transformé en formule arbitraire.
+Les deux montants et leurs écarts sont calculés avant arrondi, puis affichés au centime. La consolidation additionne les calculs individuels à pleine précision. Ces montants portent sur les HS du modèle. La paie complète et les économies effectivement réalisées sont hors du périmètre du calcul.
 
-## Sources officielles consultées
+## Vérification en entreprise
 
-- **S1** — [Code du travail, L3121-27, restitution officielle du Code du travail numérique](https://code.travail.gouv.fr/code-du-travail/l3121-27) : durée légale hebdomadaire à temps complet.
-- **S2** — [Code du travail, L3121-35](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000033020345) : définition supplétive de la semaine, sous réserve des stipulations prévues par le code.
-- **S3** — [Accord du 16 juin 2016 spécifique au transport sanitaire, article 8](https://www.legifrance.gouv.fr/conv_coll/article/KALIARTI000033415275), IDCC 0016, étendu et en vigueur depuis le 1er août 2018 : majorations et réserve d’extension concernant l’accord d’entreprise.
-- **S4** — [Code du travail, L3121-33](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000038610166/) : rôle de l’accord d’entreprise dans les majorations et plancher légal de 10 %. Ce plancher n’est pas un taux automatiquement applicable à CapsoTime.
-- **S5** — [Code des transports, D3312-7](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000033450235), version annoncée en vigueur depuis le 1er janvier 2017 : principe hebdomadaire et conditions du décompte sur deux semaines pour le personnel roulant. Corps de l’article directement consulté.
-- **S6** — [Accord sanitaire du 16 juin 2016, article 4](https://www.legifrance.gouv.fr/conv_coll/article/KALIARTI000033415266) : temps de travail effectif, limites et conditions. Ses dispositions transitoires nécessitent de vérifier le contexte applicable ; aucune conversion ajoutée au prototype.
-- **Cadre** — [Accord sanitaire du 16 juin 2016 et mentions d’extension](https://www.legifrance.gouv.fr/conv_coll/id/KALITEXT000033415253). L’IDCC couvre plusieurs activités : les textes propres aux voyageurs ne justifient pas une règle sanitaire. Son article 14 modifie le socle antérieur ; un ancien texte exige une vérification de son maintien et de son champ.
-
-Limites : aucun accord d’entreprise, contrat, justificatif du compteur source ou dossier de validation conventionnelle fourni. Les pages officielles consultées annoncent des versions entre le 9 et le 12 novembre 2026. Cette recherche ne constitue pas une revue exhaustive de la paie ou des situations individuelles. Les distinctions hors périmètre ne créent aucun chantier supplémentaire. L’accès direct à D3312-7 a abouti ici et complète la limite de consultation signalée dans le rapport historique de mission 3, laissé intact.
-
-## Validation avant modification
-
-Réponse possible : `R1 VALIDER pour [profil/régime]`, `R4 À APPROFONDIR`, ou `R6 CORRIGER : [règle exacte, source, date d’effet, résultats attendus]`. Une demande de correction sans résultat déterminé donnera lieu à une proposition précise avant modification. Après validation explicite seulement : correction limitée aux règles autorisées, tests des exemples validés et conservation de la décision. Une validation logicielle ne modifie pas les textes applicables.
+Faire confirmer le profil temps complet, le régime et l’accord applicables, les deux semaines consécutives, les repos constatés et le compteur de travail effectif. Faire valider par la personne chargée de la paie les paramètres applicables à la période et quelques cas de référence, dont les seuils et un dépassement de 48 h. Les cas reproductibles et les écarts entre versions figurent dans le [rapport de vérification](RAPPORT_VERIFICATION_MISSION6.md).
